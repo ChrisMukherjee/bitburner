@@ -145,10 +145,12 @@ export async function pass(ns, config, memory, data, divisionNames, info, known 
 	for (const industry of unknown) if (details.industries[industry]) data.industries[industry] = details.industries[industry];
 	for (const [name, division] of Object.entries(divisions)) Object.assign(division, pick(details.divisions[name]));
 	const goals = readGoals(ns);
+	const mults = bitnodeMults(ns);
 	const full = {
 		...snap, divisions, industries: data.industries, materialSizes: data.materialSizes,
 		constants: ns.corporation.getConstants(),
-		maxDivisions: Math.floor(20 * bitnodeMults(ns).get("CorporationDivisions")),
+		maxDivisions: Math.floor(20 * mults.get("CorporationDivisions")),
+		mults: { CorporationSoftcap: mults.get("CorporationSoftcap"), CorporationValuation: mults.get("CorporationValuation") },
 		factionRep: details.factionRep ?? null, goals, factions: ns.getPlayer().factions,
 	};
 

@@ -10,7 +10,7 @@ The corporation's functions cost 10GB (reads) and 20GB (actions) each, so the ma
 | --- | --- | --- | --- | --- |
 | [`corp-manager.js`](corp-manager.js) | Runs the corporation: creates it, divisions and cities, offices and jobs, warehouses and boost materials, products and prices, research, the four investment rounds, going public, dividends and bribes; summary on port 48 | none | SF3, SF4 (opt) for bribes | 5.9GB, plus its call workers |
 | [`plan.js`](plan.js) | Library: the manager's decisions as pure functions (setup, upkeep, growth, offers, dividends, bribes, the read calls, batch packing) | import only | none | 1.6GB |
-| [`formulas.js`](formulas.js) | Library: the game's corporation prices and formulas (upgrades, offices, warehouses, adverts, boost-material optimum, office energy and morale multiplier, tea, party cost, offers, dividends) | import only | none | 1.6GB |
+| [`formulas.js`](formulas.js) | Library: the game's corporation prices and formulas (upgrades, offices, warehouses, adverts, boost-material optimum, office energy and morale multiplier, tea, party cost, offers, dividends, tribute, what a kept dollar adds to the player's shares) | import only | none | 1.6GB |
 | [`ready.js`](ready.js) | Library: tells [`startup.js`](../startup.js) when the manager has work (a corporation exists or can be made now) | import only | none | 2.7GB |
 | [`workers/call.js`](workers/call.js) | One-shot: runs a list of corporation calls by name and posts the results on port 49; started with `ramOverride` = 1.6GB + each distinct function's cost | arg: JSON | SF3 | 1.6GB static; runs with 11.6GB to a few hundred GB, for a moment |
 

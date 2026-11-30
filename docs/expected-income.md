@@ -36,8 +36,9 @@ Each target only absorbs so much RAM, so more RAM goes to weaker targets: income
 **BitNode 3:** `ScriptHackMoney` 0.2 means five times the hack threads for the same share, `ServerGrowthRate` 0.2 five times the
 grow threads, so a batch needs about five times the RAM for a pot worth `ServerMaxMoney` 0.04 of the neutral one: 0.04 / 5 =
 0.8% per GB, and `HackingLevelMultiplier` 0.8 takes it to about 0.5-0.65%. A TB that earns $40m/s in a neutral BitNode earns
-about $0.25m/s here. Note that the batcher's own gate ([`../hack/ready.js`](../hack/ready.js), `hackWorth.minProduct` 0.1)
-looks only at `ScriptHackMoney` x `ScriptHackMoneyGain` (0.2 in BitNode 3), so the batcher still runs; the true factor is about 0.006.
+about $0.25m/s here. The batcher's gate ([`../hack/ready.js`](../hack/ready.js) `hackWorth`, the same per-GB model) puts
+BitNode 3 at about 0.9% before the level cut, below `hackWorth.minWorth` (2%), so the batcher isn't started there and share
+(faction rep, which costs three times as much here) and the XP farm get the RAM.
 
 ## Hacknet nodes
 
@@ -117,8 +118,10 @@ formulas above:
 
 - **The valuation is explained by the dividends, not by the multipliers.** BitNode 3's corporation multipliers are all 1. A
   public corporation paying out most of its profit keeps a valuation near the funds plus a little: about $28b at a 90% rate,
-  which is what the run shows. [`../corp/plan.js`](../corp/plan.js) `dividendRate` pays out everything not needed for upkeep
-  and the next purchase within 10 minutes, up to `corp.dividends.maxRate` (0.9).
+  which is what the run shows. [`../corp/plan.js`](../corp/plan.js) then paid out everything not needed for upkeep and the
+  next purchase within 10 minutes, up to `corp.dividends.maxRate` (0.9). It now also weighs each paid-out dollar against
+  what it adds to the player's shares kept (`corp.dividends.weighOwnership`, see
+  [`corporation.md`](corporation.md)), which gives 0% for this corporation.
 - **Little of it reaches the player.** At $25m/s profit with 6.7% ownership and the 0.15 tribute, dividends bring about
   $0.13m/s, less than one sleeve on Heist in this BitNode. The 90% paid out is gone from the corporation, so profit grows only
   from the 10% left, and the valuation can't reach $100t for bribes.
@@ -126,7 +129,6 @@ formulas above:
   point can't be judged from the formulas alone; the four offers taken would tell (each offer is `valuation x share x
   multiplier`: 0.3, 0.7, 0.5 and 0.3 of the valuation for rounds 1-4).
 
-What would change it (for the corporation's design note, not built here): keep the dividend rate at 0 while the tribute is
-0.15 and the player's share is small, so profit compounds and the valuation grows 85,000 times the retained growth, then pay
-out once Shady Accounting and Government Partnership are bought, or take cash out by selling shares; and give `hackWorth` the
-server money and growth multipliers so BitNode 3's batcher RAM goes to share instead.
+What would change it: the dividend rate now stays at 0 while the tribute and a small owned share make a paid-out dollar worth
+less to the player than it adds to their shares kept, so profit compounds and the valuation grows 85,000 times the retained
+growth (built: [`corporation.md`](corporation.md)); taking cash out by selling shares is not built yet.

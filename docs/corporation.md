@@ -86,10 +86,17 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   finish its setup from profit, so when the setup waits on a purchase, there is no profit (and no research phase about to end),
   and the offer pays for that purchase, the offer is taken: on the first pass, before the spending lowers the valuation behind it.
   After round 4 it goes public with no new shares (`ipo`).
-- **Public**: dividends keep enough of each cycle's profit for the upkeep (`officeUpkeep` over every office), to bring
-  the funds back up to the reserve, and to afford the next thing the planner wants within `waitMinutes`, and pay out the
-  rest, up to `maxRate`. A lower rate is issued at once; a higher one once it is `minChange` above the current one. Shady
-  Accounting and Government Partnership (less tribute) from the budget.
+- **Public**: the dividend rate is the lower of two limits, up to `maxRate`. *Need*: keep enough of each cycle's profit for
+  the upkeep (`officeUpkeep` over every office), to bring the funds back up to the reserve, and to afford the next thing the
+  planner wants within `waitMinutes`. *Worth* (`dividends.weighOwnership`, default on): pay out only while one more dollar
+  paid brings the player more than the same dollar kept adds to the market value of their shares (`dividendWorth`,
+  `payoutLimit`). Paid out, the game gives the player `(owned share x paid)^(1 - tribute)` a cycle, so one more dollar is
+  worth `(1 - tribute) x owned^(1 - tribute) x paid^-tribute`; kept, it raises the valuation by `1.008^(offices + warehouses)`
+  x the BitNode's `CorporationValuation`, and the player's shares are worth `owned x valuation x (0.5 + sqrt(owned))` at the
+  game's share price. The tribute (`tributeModifier`, else `1.15 - CorporationSoftcap` less the unlocks) makes each further
+  dollar paid worth less, so the rule pays out a fixed amount a cycle at most; with no tribute it is all or nothing on the
+  owned share against the kept value. A lower rate is issued at once; a higher one once it is `minChange` above the current
+  one. Shady Accounting and Government Partnership (less tribute) from the budget. The status line shows both values.
 - **Bribes**: once the valuation passes the game's $100t threshold, `bribes.cashShare` of what is left goes to the reputation
   the augmentation plan still needs (port 23 goals), for factions the player has joined. Reading a faction's reputation needs
   the Singularity API at 1x or 4x RAM; without it nothing is bribed.
@@ -105,9 +112,18 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   is exact enough with its default "leftovers" option.
 - **Rejected: a markup solver for product prices** (the guide's formula needs the product's markup and the market's
   elasticity, which the API doesn't give). A bracketing search on what sells works on what can be read; Market-TA.II replaces it.
-- **Rejected for now: selling shares, issuing new shares, buy-backs, and hacknet hashes for corporation funds.** Each can add
-  money but interacts with the valuation and the player's cash in ways the dividends already cover; worth a look once the
-  manager has run in game.
+- **Dividends weighed against the player's shares, not paid out whenever the corporation has nothing to buy.** The first
+  BitNode 3 run paid 90% of $25m/s: with 0.1b of 1.5b shares and the 0.15 tribute about $0.13m/s reached the player (0.5%),
+  and since the public valuation counts asset growth x (1 - rate) and the asset growth is itself what the dividends left,
+  the payout cut the valuation from about $2.8t to $28b, and with it the player's shares and the $100t bribe threshold. Kept,
+  each dollar adds about 7 cents to the player's shares there. The comparison counts only the funds term of the valuation;
+  the payout's cut to the asset-growth term would only tip it further towards keeping, and is a level, not a flow, so it is
+  left out. Rejected: a fixed "0% until both tribute unlocks are bought" rule (right for BitNode 3's numbers but not
+  computed from the state: a large owned share or many offices change the answer even with no tribute).
+- **Rejected for now: selling shares, issuing new shares, buy-backs, and hacknet hashes for corporation funds.** Selling
+  shares is the better way to turn the corporation into player cash (the share price, no tribute, a one-hour cooldown), but
+  it gives up ownership for good (buy-backs cost 1.1 x the price), so it is its own decision; issuing shares dilutes it.
+  Worth a look now that the dividends keep the profit in the corporation.
 - **Self-funded start below SF3.3 is slow.** $100b of the $150b goes on the two APIs, so the first division opens one city at
   a time from its own profit. Waiting for more of the player's cash doesn't help (it can't be moved into the corporation);
   SF3.3 is the fix, and the advice says so.
@@ -125,6 +141,10 @@ New. The simulator ([`../tests/support/fake-corp.mjs`](../tests/support/fake-cor
 costs and dynamic RAM check, a simplified economy) takes a BitNode 3 corporation through the four rounds to public in about two
 simulated hours without spending money it doesn't have or a worker over its RAM. Its economy is not the game's, so the
 timings and amounts are untested against the real game; the first run in BitNode 3 is the check.
+
+The first BitNode 3 run also showed the dividends paying 90% of profit to a player who owned 6.7% under the 0.15 tribute;
+the rate is now weighed against the player's shares (above) and comes out 0% there, so the profit stays in the corporation
+until the tribute is bought down or the ownership changes.
 
 The first BitNode 3 run found the upkeep wrong: tea every 0.5 energy drop (most of each cup lost to the cap) and dividends
 that kept 10% of profit whatever tea and parties cost, so a public corporation spent all it kept on them, sat at its reserve

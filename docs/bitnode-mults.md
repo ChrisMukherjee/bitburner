@@ -37,8 +37,14 @@ multipliers also cancel when ranking targets, because every target is scaled the
    without it the listed order is used. By default it only suggests (status and the "ready" notice), because ending
    a BitNode is not undoable; `bitnodeRouteAuto: true` lets auto-destroy.js follow it. A `bitnodeRoute` of the player's
    own always wins, and `next-bitnode <n>` / `afk-route` still work, e.g. to go for a specific achievement.
-4. **Hacking worth, done:** where `ScriptHackMoney` x `ScriptHackMoneyGain` is below `hackWorth.minProduct` (0.1),
-   startup.js doesn't start the batcher ([`hack/ready.js`](../hack/ready.js)), so share and the XP farm get the RAM. Chosen
+4. **Hacking worth, done:** `hackWorth` in [`hack/ready.js`](../hack/ready.js) works out the money a batcher makes per GB of
+   RAM against a neutral BitNode: the pot is `ServerMaxMoney` x `ScriptHackMoneyGain`, and the RAM a batch needs is each
+   thread kind's share of a batch (hack 7%, grow 83.5%, weaken 9.5%, from the game's thread costs and times) divided by its
+   multiplier (`ScriptHackMoney`, `ServerGrowthRate`, `ServerWeakenRate`). Below `hackWorth.minWorth` (0.02), startup.js
+   doesn't start the batcher, so share and the XP farm get the RAM. That is BitNodes 3 (0.9%), 8 (0), 9 (0.6%), 11 (0.2%) and 12
+   from about level 65; BitNodes 2 (7%) and 4 (9%) still hack. The earlier test, `ScriptHackMoney` x `ScriptHackMoneyGain`
+   below 0.1, missed server money and growth (BitNode 3 passed at 0.2, BitNode 11 at 1) and overrated hack money, whose
+   threads are a small share of a batch. The hacking level multiplier is left out: the level grows and targets follow it. Chosen
    over a mode inside the batcher: grow and weaken without hack earn nothing. Cost: stock influence (it runs through the
    batcher's workers) stops too. Overrides: `hackWorth.enabled: false` or `mechanicGates.force`. It waits up to 2 minutes
    for the multipliers to be saved at the start of a run, then starts the batcher anyway. If the multipliers turn up after the

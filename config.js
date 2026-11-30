@@ -365,10 +365,12 @@ export const DEFAULTS = {
 		},
 	},
 
-	// Hacking worth (startup.js, hack/ready.js; needs the BitNode multipliers, so BitNode 5 or Source-File 5): where
-	// ScriptHackMoney x ScriptHackMoneyGain is below minProduct, hacking earns too little for its RAM, so the batcher is not
-	// started and share and the XP farm get the RAM. enabled: false, or "hack/batcher.js" in mechanicGates.force, hacks anyway.
-	hackWorth: { enabled: true, minProduct: 0.1 },
+	// Hacking worth (startup.js, hack/ready.js; needs the BitNode multipliers, so BitNode 5 or Source-File 5): hackWorth() works
+	// out the money per GB of RAM a batcher makes here against a BitNode with every multiplier at 1 (server max money, hack
+	// money, growth and weaken rates). Below minWorth, hacking earns too little for its RAM, so the batcher is not started and
+	// share and the XP farm get the RAM. At 0.02 that is BitNodes 3, 8, 9 and 11 (and 12 from about level 65); 2 (about 7%)
+	// and 4 (about 9%) still hack. enabled: false, or "hack/batcher.js" in mechanicGates.force, hacks anyway.
+	hackWorth: { enabled: true, minWorth: 0.02 },
 
 	// Gang (gang/gang-manager.js; BitNode 2, or anywhere with Source-File 2). Design and maths: docs/gang.md.
 	gang: {
@@ -471,7 +473,9 @@ export const DEFAULTS = {
 	//                  gap; never below minK.
 	//   dividends:     once public, keep enough profit for tea and parties (from the game's energy and morale loss), the reserve
 	//                  and the next purchase within waitMinutes, and pay out the rest (at most maxRate); a lower rate at once, a
-	//                  higher one by at least minChange.
+	//                  higher one by at least minChange. weighOwnership: pay out only while a paid-out dollar brings the player
+	//                  more (owned share, tribute: the game's dividend formula) than the same dollar kept adds to the market value
+	//                  of their shares (usually 0% until the tribute is bought down); false = pay out whatever isn't needed.
 	//   bribes:        spend `cashShare` of the money left each pass on the reputation the augmentation plan still needs (needs a
 	//                  valuation of $100t and the Singularity API at 1x or 4x RAM to read faction reputation).
 	corp: {
@@ -515,7 +519,7 @@ export const DEFAULTS = {
 			{ name: "Drones - Transport", pointShare: 0.1 },
 		],
 		price: { step: 1.2, maxStep: 4, minK: 1 },
-		dividends: { enabled: true, waitMinutes: 10, maxRate: 0.9, minChange: 0.05 },
+		dividends: { enabled: true, weighOwnership: true, waitMinutes: 10, maxRate: 0.9, minChange: 0.05 },
 		bribes: { enabled: true, cashShare: 0.5 },
 	},
 

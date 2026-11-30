@@ -9,10 +9,12 @@ import { loadConfig } from "/utils/config.js";
 import {
 	UPGRADES, upgradeCost, officeUpgradeCost, warehouseUpgradeCost, advertCost, warehouseSize, boostQuantities, cityMult,
 	divisionProductionMult, partyCostPerEmployee, FUNDING_ROUNDS, offerFor, playerDividends, BOOSTS, officePerfMult, TEA_ENERGY,
+	VALUATION_PER_FACILITY, tributeFor, marginalDividend, keptValue, payoutLimit,
 } from "/corp/formulas.js";
 import {
 	CITIES, packBatches, distribute, acceptOffer, offerGrowth, dividendRate, priceStep, exportRoutes, researchPhase, planCorp,
 	newMemory, nextProductName, readDivisionCalls, assembleSnapshot, activeRoles, officeUpkeep, internsPay, workerValue,
+	dividendWorth, ownerRate,
 } from "/corp/plan.js";
 import { corpApiFromInfo, seedMoneyFromInfo, corpApisFreeFromInfo, createRefusal } from "/utils/corporation.js";
 import { corpReady } from "/corp/ready.js";
@@ -66,6 +68,47 @@ test("game: investment offers are valuation x the round's share x its multiplier
 	assert.equal(offerFor(1e12, 5), 0, "there is no fifth round");
 	close(playerDividends(1e6, 0.5, 1e9, 1.5e9, 0.15), (1e9 * 0.5 * 1e6 * 10 / 1.5e9) ** 0.85, "half of 10s of $1m/s profit, two thirds owned");
 	assert.equal(playerDividends(-5, 0.5, 1, 1, 0.1), 0);
+});
+
+test("game: the tribute is 1.15 - CorporationSoftcap, less 0.05 for Shady Accounting and 0.1 for Government Partnership", () => {
+	close(tributeFor(1), 0.15, "BitNode 3 (softcap 1)");
+	close(tributeFor(0.9), 0.25, "a softcap of 0.9");
+	close(tributeFor(1, { "Shady Accounting": true }), 0.1, "Shady Accounting");
+	close(tributeFor(1, { "Shady Accounting": true, "Government Partnership": true }), 0, "both: no tribute in BitNode 3");
+});
+
+test("game: marginalDividend is the slope of the player's dividend; keptValue the slope of the player's shares' market value", () => {
+	const owned = 0.1 / 1.5;
+	for (const tribute of [0, 0.1, 0.15, 0.25]) {
+		for (const paid of [1e6, 2.5e8, 1e11]) {
+			// playerDividends takes profit per second and a rate; paying `paid` a cycle is rate 1 of paid/10 per second.
+			const at = (x) => playerDividends(x / 10, 1, owned, 1, tribute);
+			const slope = (at(paid * 1.0001) - at(paid * 0.9999)) / (paid * 0.0002);
+			assert.ok(Math.abs(marginalDividend(paid, owned, tribute) / slope - 1) < 1e-6, `tribute ${tribute}, ${paid} paid: ${marginalDividend(paid, owned, tribute)} vs ${slope}`);
+		}
+	}
+	// Player's shares at the target price: owned x valuation x (0.5 + sqrt(owned)); the valuation's funds term is funds x
+	// 1.008^facilities x CorporationValuation (determineCycleValuation, public).
+	const facilities = 36;
+	const worth = (funds) => owned * funds * VALUATION_PER_FACILITY ** facilities * 1.5 * (0.5 + Math.sqrt(owned));
+	close(keptValue(owned, facilities, 1.5), (worth(2e9) - worth(1e9)) / 1e9, "a dollar kept, per the share price formula");
+	close(VALUATION_PER_FACILITY ** 12, 1.1, "12 offices and warehouses (a full division) add 10%");
+});
+
+test("payoutLimit pays out exactly while one more dollar paid brings the player more than it adds kept", () => {
+	const owned = 0.1 / 1.5;
+	for (const tribute of [0.05, 0.15]) {
+		for (const kept of [0.001, 0.01, 0.05]) {
+			const limit = payoutLimit(owned, tribute, kept);
+			close(marginalDividend(limit, owned, tribute), kept, `at the limit the two are equal (tribute ${tribute}, kept ${kept})`);
+			assert.ok(marginalDividend(limit * 0.9, owned, tribute) > kept && marginalDividend(limit * 1.1, owned, tribute) < kept, "more below it, less above it");
+		}
+	}
+	assert.equal(payoutLimit(0.2, 0, 0.1), Infinity, "no tribute: a flat slope, everything when the owned share beats keeping");
+	assert.equal(payoutLimit(0.05, 0, 0.1), 0, "no tribute: nothing when keeping is worth more");
+	assert.equal(payoutLimit(0, 0.15, 0.1), 0, "no shares: nothing reaches the player");
+	assert.equal(ownerRate(0, { owned: 0.5, tribute: 0, kept: 0.1 }), 0, "no profit: nothing");
+	assert.equal(ownerRate(1e9, { owned: 0.5, tribute: 0, kept: 0.1 }), 1, "capped at the whole profit");
 });
 
 test("game: boost materials from the guide's closed form: within the space, best mix (no small move of space between two raises production)", () => {
@@ -439,6 +482,67 @@ test("regression: tea waiting for money is not counted as upkeep again every pas
 	const waiting = pass(95);
 	assert.ok(waiting.wants.some((want) => want.what === "tea in Tobacco Sector-12"), "the tea can't be paid for");
 	close(waiting.upkeep, pass(100).upkeep, "the upkeep is what the offices cost a cycle, whether or not a cup is waiting");
+});
+
+/** A public BitNode 3 corporation after the four rounds: 0.1b of 1.5b shares, `profit` a second, paying `rate`. */
+function publicCorp({ profit = 25e6, rate = 0.9, tribute = 0.15, numShares = 0.1e9, totalShares = 1.5e9, funds = 50e9 } = {}) {
+	const snap = round3({ funds, isPublic: true });
+	Object.assign(snap.corp, { revenue: profit + 5e6, expenses: 5e6, dividendRate: rate, numShares, totalShares, tributeModifier: tribute, valuation: 30e9 });
+	snap.offer = { funds: 0, shares: 0, round: 5 };
+	return snap;
+}
+const issued = (plan) => plan.calls.find((call) => call[0] === "corporation.issueDividends")?.[1];
+
+test("regression: a BitNode 3 corporation with 6.7% owned and the 0.15 tribute stops paying 90% dividends (under a cent reached the player)", () => {
+	// The first BitNode 3 run paid 90% of $25m/s: about $0.13m/s reached the player, while the payout cut the valuation from
+	// about $2.8t to $28b (asset growth x (1 - rate), counted twice) and with it the player's shares and any bribes.
+	const snap = publicCorp();
+	const worth = /** @type {{ owned: number, tribute: number, kept: number }} */ (dividendWorth(snap));
+	const paid = 0.9 * 25e6 * 10;
+	assert.ok(playerDividends(25e6, 0.9, 0.1e9, 1.5e9, 0.15) / paid < worth.kept, "the old payout: each dollar brought the player less than it adds to their shares kept");
+	const plan = planCorp(/** @type {any} */ (snap), null, config, 1e6);
+	assert.equal(issued(plan), 0, "rate set to 0 at once");
+	assert.ok(plan.lines.some((line) => /^public: dividends 0% of profit \(paid out, a dollar of profit would bring you .*¢; kept, it adds .*¢ to your shares\)/.test(line)), "the status says why");
+});
+
+test("dividends: with no tribute the owned share is compared with what a kept dollar adds to the shares; offices and warehouses tip it", () => {
+	// Tribute 0 (both unlocks in BitNode 3): a dollar paid out brings exactly the owned share. Kept, it brings owned x (0.5 +
+	// sqrt(owned)) x 1.008^facilities: with a large owned share or many facilities keeping wins.
+	const small = publicCorp({ tribute: 0, numShares: 0.05e9, rate: 0 });
+	const worth = /** @type {{ owned: number, tribute: number, kept: number }} */ (dividendWorth(small));
+	assert.ok(worth.owned > worth.kept, `the round3 corporation's few facilities: paying out wins (${worth.owned} vs ${worth.kept})`);
+	assert.equal(issued(planCorp(/** @type {any} */ (small), null, config, 1e6)), settings.dividends.maxRate, "so the need rule decides: nothing else wanted, the most allowed");
+	const big = publicCorp({ tribute: 0, numShares: 0.5e9, rate: 0.9 });
+	const bigWorth = /** @type {{ owned: number, tribute: number, kept: number }} */ (dividendWorth(big));
+	assert.ok(bigWorth.owned < bigWorth.kept, "a third owned: the share price's confidence term makes keeping worth more");
+	assert.equal(issued(planCorp(/** @type {any} */ (big), null, config, 1e6)), 0, "so nothing is paid out");
+});
+
+test("dividends: the tribute caps the payout where one more dollar is worth more kept; the need rule still caps it below", () => {
+	// Tribute 0.01 and 1% owned: the limit is a fixed payout a cycle (payoutLimit, about $0.2t here), so a profit of 2.5x it
+	// puts the rate at 40%, far above what the need rule keeps for tea and the next purchase.
+	const snap = publicCorp({ tribute: 0.01, numShares: 0.015e9, rate: 0 });
+	const worth = /** @type {{ owned: number, tribute: number, kept: number }} */ (dividendWorth(snap));
+	const limit = payoutLimit(worth.owned, worth.tribute, worth.kept);
+	Object.assign(snap.corp, { revenue: limit * 2.5 / 10 + 5e6, expenses: 5e6 });
+	const limitRate = ownerRate(limit * 2.5, worth);
+	close(limitRate, 0.4, "the limit over the cycle's profit");
+	assert.equal(issued(planCorp(/** @type {any} */ (snap), null, config, 1e6)), Math.floor(limitRate * 100 + 1e-9) / 100, "the limit, whole percent");
+});
+
+test("dividends: weighOwnership false is the kill switch (pay out what isn't needed); missing fields fall back to the game's rules", () => {
+	const off = { ...config, corp: { ...settings, dividends: { ...settings.dividends, weighOwnership: false } } };
+	assert.equal(issued(planCorp(/** @type {any} */ (publicCorp({ rate: 0 })), null, off, 1e6)), settings.dividends.maxRate, "the need rule alone: nothing wanted, the most allowed");
+	const noTribute = publicCorp();
+	delete noTribute.corp.tributeModifier;
+	close(/** @type {any} */ (dividendWorth(noTribute)).tribute, 0.15, "no tributeModifier and no multipliers: softcap 1");
+	noTribute.mults = { CorporationSoftcap: 0.9 };
+	noTribute.unlocks["Shady Accounting"] = true;
+	close(/** @type {any} */ (dividendWorth(noTribute)).tribute, 0.2, "from the BitNode's softcap and the unlocks bought");
+	const noShares = publicCorp({ rate: 0 });
+	delete noShares.corp.totalShares;
+	assert.equal(dividendWorth(noShares), null, "no share counts: nothing to weigh");
+	assert.equal(issued(planCorp(/** @type {any} */ (noShares), null, config, 1e6)), settings.dividends.maxRate, "so the need rule decides");
 });
 
 test("internsPay: interns once tea and parties cost INTERNS_ON x their lost work, out again below INTERNS_OFF x", () => {

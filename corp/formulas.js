@@ -178,3 +178,50 @@ export function playerDividends(profitPerSecond, rate, ownedShares, totalShares,
 	if (!(total > 0) || !(totalShares > 0)) return 0;
 	return (ownedShares * total / totalShares) ** (1 - tributeModifier);
 }
+
+/** Each office and each warehouse multiplies the valuation by 1.1^(1/12) (Corporation.determineCycleValuation). */
+export const VALUATION_PER_FACILITY = 1.0079741404289038;
+
+/**
+ * The tribute on dividends (Corporation.tributeModifier, "dividendTax" before v3.0.0): 1.15 - the BitNode's CorporationSoftcap,
+ * less 0.05 with Shady Accounting and 0.1 with Government Partnership. For when the corporation info lacks the field.
+ */
+export function tributeFor(softcap, unlocks = {}) {
+	return 1.15 - softcap - (unlocks["Shady Accounting"] ? 0.05 : 0) - (unlocks["Government Partnership"] ? 0.1 : 0);
+}
+
+/**
+ * What one more dollar paid out brings the player, when `paidPerCycle` of the cycle's profit is already paid out: the slope
+ * of getCycleDividends, (owned x paid)^(1 - tribute), so (1 - tribute) x owned^(1 - tribute) x paid^-tribute. The tribute
+ * makes each further dollar worth less; with none it is the owned share.
+ */
+export function marginalDividend(paidPerCycle, owned, tribute) {
+	if (!(owned > 0)) return 0;
+	if (!(tribute > 0)) return owned;
+	if (!(paidPerCycle > 0)) return Infinity;
+	return (1 - tribute) * owned ** (1 - tribute) * paidPerCycle ** -tribute;
+}
+
+/**
+ * What one dollar kept in a public corporation adds to the market value of the player's shares: kept funds raise the cycle
+ * valuation by 1.008^(offices + warehouses) x the BitNode's CorporationValuation (determineCycleValuation), and the market cap
+ * is valuation x (0.5 + sqrt(owned share)) (getTargetSharePrice), of which the player holds the owned share. Selling shares
+ * turns that value into cash with no tribute.
+ */
+export function keptValue(owned, facilities, valuationMult = 1) {
+	if (!(owned > 0)) return 0;
+	return owned * (0.5 + Math.sqrt(owned)) * VALUATION_PER_FACILITY ** Math.max(0, facilities) * valuationMult;
+}
+
+/**
+ * The most a cycle can pay out while each further dollar still brings the player more as a dividend than it adds to their
+ * shares kept (marginalDividend = kept, solved for the payout): ((1 - tribute) x owned^(1 - tribute) / kept)^(1 / tribute).
+ * With no tribute the slope is flat: everything (Infinity) when the owned share beats `kept`, else nothing.
+ */
+export function payoutLimit(owned, tribute, kept) {
+	if (!(owned > 0)) return 0;
+	if (!(kept > 0)) return Infinity;
+	if (!(tribute > 0)) return owned > kept ? Infinity : 0;
+	if (tribute >= 1) return 0;
+	return ((1 - tribute) * owned ** (1 - tribute) / kept) ** (1 / tribute);
+}

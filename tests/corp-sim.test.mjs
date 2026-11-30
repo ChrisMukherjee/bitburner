@@ -14,7 +14,7 @@ const HOUR = 60 * MIN;
 const noFunds = (sim) => sim.callErrors.filter((error) => /not enough funds|enough warehouse size/.test(error));
 const firstTime = (sim, what) => sim.events.find((event) => event.what === what)?.t ?? Infinity;
 
-test("BitNode 3 for four hours: seed money, the four investment rounds in order, public, dividends; never over its funds or RAM", async () => {
+test("BitNode 3 for four hours: seed money, the four investment rounds in order, public, dividends weighed; never over its funds or RAM", async () => {
 	const sim = corpSim({ node: 3 });
 	await sim.run(main, 4 * HOUR);
 	const order = sim.events.map((event) => event.what);
@@ -34,8 +34,17 @@ test("BitNode 3 for four hours: seed money, the four investment rounds in order,
 	assert.ok([...tobacco.products.values()].some((product) => product.progress >= 100), "a product finished");
 	const finished = [...tobacco.products.entries()].filter(([, product]) => product.progress >= 100);
 	assert.ok(finished.slice(0, -1).every(([, product]) => product.price || product.ta2), "every finished product but one done this cycle has a sell price");
-	assert.ok(corp.dividendRate > 0 && sim.player.money > 1e6, "public with profit: dividends reach the player");
+	// 0.1b of 1.5b shares and the 0.15 tribute (the fake has no tributeModifier: 1.15 - softcap 1): a dollar paid out is worth
+	// less to the player than it adds to their shares kept, so the profit stays in the corporation.
+	assert.equal(corp.dividendRate, 0, "public with profit, a small owned share and the tribute: no dividends");
 	assert.ok(firstTime(sim, "accepted round 1") < 1 * HOUR, "round 1 within the first hour");
+});
+
+test("BitNode 3 with corp.dividends.weighOwnership off: once public, dividends reach the player", async () => {
+	const sim = corpSim({ node: 3, files: { "data/config.json": JSON.stringify({ corp: { dividends: { weighOwnership: false } } }) } });
+	await sim.run(main, 4 * HOUR);
+	assert.ok(sim.corp.public, "public");
+	assert.ok(sim.corp.dividendRate > 0 && sim.player.money > 1e6, "public with profit: dividends reach the player");
 });
 
 test("Rounds 1 and 2 wait for the research targets: no growth spending while a division researches, and the offer waits for it", async () => {

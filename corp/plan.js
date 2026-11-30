@@ -2,7 +2,8 @@
 // @ts-check
 import {
 	UPGRADES, UNLOCKS, RESEARCH, BOOSTS, BOOST_SIZES, upgradeCost, officeUpgradeCost, warehouseUpgradeCost, advertCost,
-	boostQuantities, cityMult, partyCostPerEmployee, officePerfMult, TEA_ENERGY,
+	boostQuantities, cityMult, partyCostPerEmployee, officePerfMult, TEA_ENERGY, VALUATION_PER_FACILITY, tributeFor,
+	keptValue, payoutLimit, playerDividends,
 } from "/corp/formulas.js";
 
 /**
@@ -25,8 +26,6 @@ export const CITIES = ["Sector-12", "Aevum", "Chongqing", "New Tokyo", "Ishima",
 export const JOBS = ["Operations", "Engineer", "Business", "Management", "Research & Development"];
 /** The in-game guide's export amount: this cycle's consumption plus a tenth of the stock already there (Miscellany -> Export). */
 export const EXPORT_AMOUNT = "(IPROD+IINV/10)*(-1)";
-/** A city's production multiplier grows by 1.1^(1/12) per office or warehouse, so a new 6-city division (12) adds 10% (determineCycleValuation). */
-const VALUATION_PER_FACILITY = 1.0079741404289038;
 /** One market cycle is 10 seconds of game time (secondsPerMarketCycle). */
 const SECONDS_PER_CYCLE = 10;
 /** The game's flat random energy and morale loss each cycle averages half of 0.002 (OfficeSpace.process). */
@@ -51,7 +50,8 @@ const SETTLE_MS = 3 * SECONDS_PER_CYCLE * 1000;
  * @typedef {{ corp: CorpInfo | null, offer: { funds: number, shares: number, round: number }, unlocks: Record<string, boolean>,
  *   upgrades: Record<string, number>, divisions: Record<string, DivisionInfo>, industries: Record<string, any>,
  *   materialSizes: Record<string, number>, constants: any, maxDivisions?: number, factionRep?: Record<string, number> | null,
- *   goals?: Record<string, { rep: number }> | null, factions?: string[] }} Snapshot
+ *   goals?: Record<string, { rep: number }> | null, factions?: string[],
+ *   mults?: { CorporationSoftcap?: number, CorporationValuation?: number } }} Snapshot
  */
 
 /** What the planner keeps between passes (in the manager, and on the summary port so a restart picks it up). */
@@ -1113,10 +1113,14 @@ export function acceptOffer({ setupDone, stuck = false, rpDone, growth, waited, 
 }
 
 /**
- * Once public: the dividend rate. Profit the planner can't use soon goes to the player: the rate keeps enough of each cycle's
- * profit for the upkeep (what tea and parties cost a cycle, officeUpkeep), to bring the funds back up to the reserve, and to
- * afford the next thing the planner wants within `dividends.waitMinutes`, and pays the rest out (up to maxRate). A lower rate
- * is issued at once (the upkeep can't wait); a higher one once it is `minChange` above the current rate.
+ * Once public: the dividend rate, the lower of two limits.
+ * - Need: keep enough of each cycle's profit for the upkeep (what tea and parties cost a cycle, officeUpkeep), to bring the
+ *   funds back up to the reserve, and to afford the next thing the planner wants within `dividends.waitMinutes`.
+ * - Worth (`dividends.weighOwnership`): pay out only while a paid-out dollar brings the player more than the same dollar kept
+ *   adds to their shares (dividendWorth). With a small owned share and the tribute this is usually nothing: after BitNode 3's
+ *   four rounds a dollar paid out reaches the player as well under a cent, while kept it adds several cents to their shares
+ *   and the payout also cuts the valuation twice over (asset growth x (1 - rate)), which bribes need.
+ * At most maxRate. A lower rate is issued at once (the upkeep can't wait); a higher one once it is `minChange` above the current.
  */
 function dividends(ctx) {
 	const { snap, settings, out } = ctx;
@@ -1127,12 +1131,20 @@ function dividends(ctx) {
 	const short = Math.max(0, ctx.reserve - corp.funds);
 	const upkeepPerCycle = ctx.upkeep;
 	const cycles = settings.dividends.waitMinutes * 60 / SECONDS_PER_CYCLE;
-	const rate = dividendRate(profit, next + short, cycles, settings.dividends.maxRate, upkeepPerCycle);
+	const need = dividendRate(profit, next + short, cycles, settings.dividends.maxRate, upkeepPerCycle);
+	const worth = settings.dividends.weighOwnership !== false ? dividendWorth(snap) : null;
+	const rate = worth ? Math.min(need, wholePercent(ownerRate(profit, worth))) : need;
 	if (rate < corp.dividendRate - 1e-9 || rate - corp.dividendRate >= settings.dividends.minChange) {
 		out.calls.push(["corporation.issueDividends", rate]);
 		corp.dividendRate = rate;
 	}
-	out.lines.push(`public: dividends ${fmtPercent(corp.dividendRate)} of profit${upkeepPerCycle > 0 ? `; tea and parties ${money(upkeepPerCycle)} a cycle` : ""}`);
+	let why = "";
+	if (worth && need > 0 && profit > 0) {
+		const paid = need * profit;
+		const yieldNeed = playerDividends(paid / SECONDS_PER_CYCLE, 1, worth.owned, 1, worth.tribute) / paid;
+		why = ` (paid out, a dollar of profit would bring you ${cents(yieldNeed)}; kept, it adds ${cents(worth.kept)} to your shares)`;
+	}
+	out.lines.push(`public: dividends ${fmtPercent(corp.dividendRate)} of profit${why}${upkeepPerCycle > 0 ? `; tea and parties ${money(upkeepPerCycle)} a cycle` : ""}`);
 }
 
 /**
@@ -1143,7 +1155,41 @@ export function dividendRate(profitPerCycle, nextWant, cycles, maxRate, upkeepPe
 	if (!(profitPerCycle > 0)) return 0;
 	const keep = Math.max(0, upkeepPerCycle) + (nextWant > 0 ? nextWant / cycles : 0);
 	if (!(keep > 0)) return maxRate;
-	return Math.floor(Math.max(0, Math.min(maxRate, 1 - keep / profitPerCycle)) * 100 + 1e-9) / 100;
+	return wholePercent(Math.max(0, Math.min(maxRate, 1 - keep / profitPerCycle)));
+}
+
+/** A rate rounded down to whole percent. */
+function wholePercent(rate) {
+	return Math.floor(rate * 100 + 1e-9) / 100;
+}
+
+/**
+ * What the player gets from the corporation's profit, from the game's state: the owned share (numShares / totalShares), the
+ * tribute (tributeModifier, or from the BitNode's CorporationSoftcap and the unlocks when the info lacks it) and what a kept
+ * dollar adds to the player's shares (keptValue: offices and warehouses, the BitNode's CorporationValuation). Null when the
+ * share counts are missing (nothing to weigh; the need rule alone decides).
+ * @returns {{ owned: number, tribute: number, kept: number } | null}
+ */
+export function dividendWorth(snap) {
+	const corp = snap.corp;
+	if (!corp || !(corp.totalShares > 0) || !(corp.numShares >= 0)) return null;
+	const owned = corp.numShares / corp.totalShares;
+	const tribute = typeof corp.tributeModifier === "number" ? corp.tributeModifier : tributeFor(snap.mults?.CorporationSoftcap ?? 1, snap.unlocks ?? {});
+	let facilities = 0;
+	for (const division of Object.values(snap.divisions ?? {})) {
+		facilities += Math.max(Object.keys(division.offices ?? {}).length, (division.cities ?? []).length) + Object.keys(division.warehouses ?? {}).length;
+	}
+	return { owned, tribute, kept: keptValue(owned, facilities, snap.mults?.CorporationValuation ?? 1) };
+}
+
+/**
+ * The share of a cycle's profit worth paying out to the player (payoutLimit over the profit, at most 1); 0 without profit.
+ * @param {number} profitPerCycle
+ * @param {{ owned: number, tribute: number, kept: number }} worth
+ */
+export function ownerRate(profitPerCycle, worth) {
+	if (!(profitPerCycle > 0)) return 0;
+	return Math.min(1, payoutLimit(worth.owned, worth.tribute, worth.kept) / profitPerCycle);
 }
 
 /**
@@ -1179,6 +1225,11 @@ function header(snap, memory, now) {
 	const divisions = Object.keys(snap.divisions).length;
 	const stage = corp.public ? "public" : `round ${snap.offer.round}`;
 	return `${corp.name ?? "corporation"} (${stage}): funds ${money(corp.funds)}, profit ${money(profit)}/s, ${divisions} division${divisions === 1 ? "" : "s"}, valuation ${money(corp.valuation)}`;
+}
+
+/** A share of a dollar as cents ("0.56¢"). */
+function cents(share) {
+	return `${(share * 100).toFixed(share < 0.1 ? 2 : 1)}¢`;
 }
 
 function money(value) {
