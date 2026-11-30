@@ -467,8 +467,9 @@ export const DEFAULTS = {
 	//   price:         product prices before Market-TA.II: market price x a multiplier that goes up while stock sells out and
 	//                  down while it piles up, steps of `step` growing to maxStep until both sides are known, then halving the
 	//                  gap; never below minK.
-	//   dividends:     once public, keep enough profit for tea and parties (measured), the reserve and the next purchase within
-	//                  waitMinutes, and pay out the rest (at most maxRate); a lower rate at once, a higher one by at least minChange.
+	//   dividends:     once public, keep enough profit for tea and parties (from the game's energy and morale loss), the reserve
+	//                  and the next purchase within waitMinutes, and pay out the rest (at most maxRate); a lower rate at once, a
+	//                  higher one by at least minChange.
 	//   bribes:        spend `cashShare` of the money left each pass on the reputation the augmentation plan still needs (needs a
 	//                  valuation of $100t and the Singularity API at 1x or 4x RAM to read faction reputation).
 	corp: {

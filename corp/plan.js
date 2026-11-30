@@ -29,8 +29,8 @@ export const EXPORT_AMOUNT = "(IPROD+IINV/10)*(-1)";
 const VALUATION_PER_FACILITY = 1.0079741404289038;
 /** One market cycle is 10 seconds of game time (secondsPerMarketCycle). */
 const SECONDS_PER_CYCLE = 10;
-/** How much of each pass's tea and parties goes into the upkeep average (upkeepRate). */
-const UPKEEP_AVERAGE = 0.1;
+/** The game's flat random energy and morale loss each cycle averages half of 0.002 (OfficeSpace.process). */
+const RANDOM_DECAY = 0.001;
 
 /**
  * How long after a research phase the last cycle's profit is still the phase's: new jobs start at the next START, produce
@@ -60,8 +60,6 @@ export function newMemory() {
 		ta2: /** @type {Record<string, boolean>} */ ({}),
 		rp: /** @type {Record<string, { rp: number, t: number }>} */ ({}),
 		lastResearch: 0,
-		// Tea and parties wanted per second (bought or not), averaged over passes: the dividends keep this much profit.
-		upkeep: { rate: 0, t: 0 },
 	};
 }
 
@@ -198,9 +196,9 @@ const round2 = (value) => Math.ceil(value * 100 - 1e-6) / 100;
 // The plan.
 
 /**
- * One pass of decisions. Returns { calls, lines, wants, memory, accepted, spent }: the calls to run in order, the status lines,
- * the purchases the planner would make next but can't afford yet ({ what, cost }), the memory for the next pass, and what the
- * calls cost.
+ * One pass of decisions. Returns { calls, lines, wants, memory, accepted, spent, upkeep }: the calls to run in order, the
+ * status lines, the purchases the planner would make next but can't afford yet ({ what, cost }), the memory for the next pass,
+ * what the calls cost, and what tea and parties cost a cycle on average (officeUpkeep).
  * @param {Snapshot} input what the reads found this pass
  * @param {ReturnType<typeof newMemory> | null} memory what the last pass kept
  * @param {any} config loadConfig(ns): uses config.corp
@@ -210,7 +208,7 @@ export function planCorp(input, memory, config, now = Date.now()) {
 	const snap = /** @type {Snapshot} */ (structuredClone(input));
 	const settings = config.corp;
 	const kept = memory ?? newMemory();
-	const out = { calls: /** @type {any[][]} */ ([]), lines: /** @type {string[]} */ ([]), wants: /** @type {{ what: string, cost: number }[]} */ ([]), memory: kept, accepted: false, spent: 0 };
+	const out = { calls: /** @type {any[][]} */ ([]), lines: /** @type {string[]} */ ([]), wants: /** @type {{ what: string, cost: number }[]} */ ([]), memory: kept, accepted: false, spent: 0, upkeep: 0 };
 	const corp = snap.corp;
 	if (!corp) return out;
 	const round = corp.public ? 5 : snap.offer.round;
@@ -248,7 +246,7 @@ export function planCorp(input, memory, config, now = Date.now()) {
 
 	// Upkeep every pass: jobs, energy and morale, sell orders, exports, Smart Supply, product prices.
 	for (const [role, name] of Object.entries(named)) upkeep(ctx, name, role, round);
-	kept.upkeep = upkeepRate(kept.upkeep, ctx.upkeep, now);
+	out.upkeep = ctx.upkeep;
 	exportsFor(ctx, named);
 	buyResearch(ctx, named, round);
 
@@ -468,21 +466,18 @@ function upkeep(ctx, name, role, round) {
 			}
 		}
 		if (office && office.numEmployees > 0) {
+			const losing = snap.corp.funds < 0 && division.lastCycleRevenue < division.lastCycleExpenses;
+			const perf = officePerfMult(office.numEmployees, office.employeeJobs?.Intern ?? 0, losing);
+			const teaCost = snap.constants.teaCostPerEmployee ?? 500e3;
+			ctx.upkeep += officeUpkeep(office, perf, teaCost, settings.keepUpWithin);
 			// Tea is a flat +2 energy capped at the maximum, so it waits until all of it counts (bought every 0.5 drop it
 			// paid four times over for the same energy).
 			if (office.avgEnergy <= office.maxEnergy - Math.max(TEA_ENERGY, settings.keepUpWithin)) {
-				const cost = (snap.constants.teaCostPerEmployee ?? 500e3) * office.numEmployees;
-				ctx.upkeep += cost;
-				buy(ctx, cost, ["corporation.buyTea", name, city], `tea in ${name} ${city}`, { upkeep: true });
+				buy(ctx, teaCost * office.numEmployees, ["corporation.buyTea", name, city], `tea in ${name} ${city}`, { upkeep: true });
 			}
 			if (office.avgMorale < office.maxMorale - settings.keepUpWithin) {
-				const losing = snap.corp.funds < 0 && division.lastCycleRevenue < division.lastCycleExpenses;
-				const perf = officePerfMult(office.numEmployees, office.employeeJobs?.Intern ?? 0, losing);
 				const perEmployee = Math.ceil(partyCostPerEmployee(office.avgMorale, office.maxMorale, perf));
-				if (perEmployee > 0) {
-					ctx.upkeep += perEmployee * office.numEmployees;
-					buy(ctx, perEmployee * office.numEmployees, ["corporation.throwParty", name, city, perEmployee], `a party in ${name} ${city}`, { upkeep: true });
-				}
+				if (perEmployee > 0) buy(ctx, perEmployee * office.numEmployees, ["corporation.throwParty", name, city, perEmployee], `a party in ${name} ${city}`, { upkeep: true });
 			}
 		}
 		const warehouse = division.warehouses[city];
@@ -502,18 +497,25 @@ function upkeep(ctx, name, role, round) {
 }
 
 /**
- * The upkeep rate (tea and parties wanted per second, whether this pass could pay for them or not), averaged over passes
- * (UPKEEP_AVERAGE of each new pass) since an office needs tea only every few cycles. A pass covers the time since the
- * last one, between one and six market cycles.
- * @param {{ rate: number, t: number } | undefined} last
- * @param {number} spent this pass's tea and parties
- * @param {number} now
+ * What an office's tea and parties cost a market cycle on average, from the game's energy and morale loss (OfficeSpace.process:
+ * x perfMult plus a flat random 0.001 on average, measured at the maximum): tea buys 2 energy at a time, a party restores
+ * `keepUpWithin` of morale at a time (partyCostPerEmployee), each spread over the cycles that loss takes. From the formulas,
+ * not from the purchases, so a purchase that waits several passes for money isn't counted once per pass.
+ * @param {{ numEmployees: number, maxEnergy: number, maxMorale: number }} office
+ * @param {number} perf the office's perfMult (officePerfMult)
+ * @param {number} teaCost per employee
+ * @param {number} keepUpWithin
  */
-export function upkeepRate(last, spent, now) {
-	const before = last && Number.isFinite(last.rate) ? last : { rate: 0, t: 0 };
-	const seconds = before.t ? Math.min(6 * SECONDS_PER_CYCLE, Math.max(SECONDS_PER_CYCLE, (now - before.t) / 1000)) : SECONDS_PER_CYCLE;
-	return { rate: before.rate + UPKEEP_AVERAGE * (spent / seconds - before.rate), t: now };
+export function officeUpkeep(office, perf, teaCost, keepUpWithin) {
+	const people = office.numEmployees;
+	if (!(people > 0)) return 0;
+	const loss = (max) => Math.max(0, max * (1 - perf)) + RANDOM_DECAY;
+	const tea = teaCost * people * loss(office.maxEnergy) / TEA_ENERGY;
+	const step = Math.max(keepUpWithin, 0.01);
+	const party = partyCostPerEmployee(office.maxMorale - step, office.maxMorale, perf) * people * loss(office.maxMorale) / step;
+	return tea + party;
 }
+
 /** The most storage the division's work (inputs, outputs, products) has taken in a city lately, beyond its boost materials. */
 function trackFlow(ctx, name, city) {
 	const { snap, memory } = ctx;
@@ -1065,18 +1067,18 @@ export function acceptOffer({ setupDone, stuck = false, rpDone, growth, waited, 
 
 /**
  * Once public: the dividend rate. Profit the planner can't use soon goes to the player: the rate keeps enough of each cycle's
- * profit for the upkeep (tea and parties, measured over the last passes), to bring the funds back up to the reserve, and to
+ * profit for the upkeep (what tea and parties cost a cycle, officeUpkeep), to bring the funds back up to the reserve, and to
  * afford the next thing the planner wants within `dividends.waitMinutes`, and pays the rest out (up to maxRate). A lower rate
  * is issued at once (the upkeep can't wait); a higher one once it is `minChange` above the current rate.
  */
 function dividends(ctx) {
-	const { snap, settings, out, memory } = ctx;
+	const { snap, settings, out } = ctx;
 	if (!settings.dividends.enabled) return;
 	const corp = snap.corp;
 	const profit = (corp.revenue - corp.expenses) * SECONDS_PER_CYCLE;
 	const next = out.wants.length ? Math.min(...out.wants.map((want) => want.cost)) : 0;
 	const short = Math.max(0, ctx.reserve - corp.funds);
-	const upkeepPerCycle = (memory.upkeep?.rate ?? 0) * SECONDS_PER_CYCLE;
+	const upkeepPerCycle = ctx.upkeep;
 	const cycles = settings.dividends.waitMinutes * 60 / SECONDS_PER_CYCLE;
 	const rate = dividendRate(profit, next + short, cycles, settings.dividends.maxRate, upkeepPerCycle);
 	if (rate < corp.dividendRate - 1e-9 || rate - corp.dividendRate >= settings.dividends.minChange) {

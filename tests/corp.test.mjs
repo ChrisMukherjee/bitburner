@@ -12,7 +12,7 @@ import {
 } from "/corp/formulas.js";
 import {
 	CITIES, packBatches, distribute, acceptOffer, offerGrowth, dividendRate, priceStep, exportRoutes, researchPhase, planCorp,
-	newMemory, nextProductName, readDivisionCalls, assembleSnapshot, activeRoles, upkeepRate,
+	newMemory, nextProductName, readDivisionCalls, assembleSnapshot, activeRoles, officeUpkeep,
 } from "/corp/plan.js";
 import { corpApiFromInfo, seedMoneyFromInfo, corpApisFreeFromInfo, createRefusal } from "/utils/corporation.js";
 import { corpReady } from "/corp/ready.js";
@@ -203,14 +203,16 @@ test("dividendRate keeps enough profit for the upkeep every cycle and the next w
 	assert.ok((1 - odd) * 3e9 >= 1e9, `rounded down, never keeping less than the upkeep: ${odd}`);
 });
 
-test("upkeepRate averages tea and parties per second over passes, a pass counting one to six market cycles", () => {
-	const first = upkeepRate(undefined, 100e6, 1e6);
-	close(first.rate, 0.1 * 100e6 / 10, "first pass: one cycle, a tenth of the way from 0");
-	let state = { rate: 0, t: 0 };
-	for (let pass = 1; pass <= 200; pass++) state = upkeepRate(state, pass % 4 === 0 ? 40e6 : 0, pass * 10_000);
-	assert.ok(Math.abs(state.rate - 1e6) <= 0.25e6, `tea every fourth cycle averages out to its price over four cycles: ${state.rate}`);
-	const late = upkeepRate({ rate: 0, t: 0.5e6 }, 600e6, 1.5e6);
-	close(late.rate, 0.1 * 600e6 / 60, "a long gap counts at most six cycles");
+test("officeUpkeep: tea's +2 and a keepUpWithin party spread over the cycles the game's energy and morale loss takes", () => {
+	const office = { numEmployees: 18, maxEnergy: 100, maxMorale: 100 };
+	const perf = officePerfMult(18);
+	const loss = 100 * (1 - perf) + 0.001;
+	const expected = 18 * (500e3 * loss / TEA_ENERGY + partyCostPerEmployee(100 - settings.keepUpWithin, 100, perf) * loss / settings.keepUpWithin);
+	close(officeUpkeep(office, perf, 500e3, settings.keepUpWithin), expected, "18 people, no interns");
+	close(officeUpkeep({ ...office, numEmployees: 36 }, perf, 500e3, settings.keepUpWithin), 2 * expected, "twice the people, twice the upkeep");
+	const held = officeUpkeep(office, officePerfMult(18, 2), 500e3, settings.keepUpWithin);
+	assert.ok(held < expected / 100, `a ninth interns leaves only the random loss: ${held} vs ${expected}`);
+	assert.equal(officeUpkeep({ ...office, numEmployees: 0 }, 1, 500e3, 0.5), 0, "an empty office");
 });
 
 test("priceStep finds the highest price that still sells what is made (a market that takes up to 1.5 x made x (5/k)^2)", () => {
@@ -426,6 +428,19 @@ test("morale and energy: a party once more than keepUpWithin below the maximum; 
 	assert.ok(tea(100 - TEA_ENERGY), "tea's whole gain below the maximum: tea");
 });
 
+test("regression: tea waiting for money is not counted as upkeep again every pass (the dividends kept less and less)", () => {
+	const pass = (energy) => {
+		const snap = round3({ funds: 0, isPublic: true });
+		Object.assign(snap.corp, { revenue: 20e6, expenses: 5e6, dividendRate: 0.9 });
+		snap.offer = { funds: 0, shares: 0, round: 5 };
+		snap.divisions.Tobacco.offices["Sector-12"] = { ...OFFICE(78, { Operations: 20, Engineer: 20, Business: 18, Management: 20 }), avgEnergy: energy };
+		return planCorp(/** @type {any} */ (snap), null, config, 1e6);
+	};
+	const waiting = pass(95);
+	assert.ok(waiting.wants.some((want) => want.what === "tea in Tobacco Sector-12"), "the tea can't be paid for");
+	close(waiting.upkeep, pass(100).upkeep, "the upkeep is what the offices cost a cycle, whether or not a cup is waiting");
+});
+
 test("parties are priced with the office's perfMult: 0.998 with no interns, 0.999 more lost while funds are negative and the division loses money", () => {
 	const party = (funds, losing) => {
 		const snap = round3({ funds });
@@ -459,7 +474,7 @@ test("regression: a public corporation buys tea for every office (it saved for t
 	let rate = 0.9;
 	let memory = null;
 	const passes = 400;
-	for (let pass = 0; pass < passes; pass++) {
+	const build = () => {
 		const snap = round3({ funds, isPublic: true });
 		Object.assign(snap.corp, { revenue: profitPerSecond + expenses, expenses, dividendRate: rate, valuation: 12e9 });
 		snap.offer = { funds: 0, shares: 0, round: 5 };
@@ -470,6 +485,10 @@ test("regression: a public corporation buys tea for every office (it saved for t
 			const [name, city] = key.split("|");
 			snap.divisions[name].offices[city] = { ...OFFICE(18, staff), avgEnergy: energy[key], avgMorale: morale[key] };
 		}
+		return snap;
+	};
+	for (let pass = 0; pass < passes; pass++) {
+		const snap = build();
 		const plan = planCorp(/** @type {any} */ (snap), memory, config, 1e6 + pass * 10_000);
 		memory = plan.memory;
 		const tea = new Set(plan.calls.filter((call) => call[0] === "corporation.buyTea").map((call) => `${call[1]}|${call[2]}`));
@@ -489,11 +508,11 @@ test("regression: a public corporation buys tea for every office (it saved for t
 		assert.ok(lowest[key] >= 100 - TEA_ENERGY - 1, `${key}: tea keeps its energy up (lowest ${lowest[key].toFixed(2)})`);
 		assert.ok(teas[key] <= passes / 8, `${key}: tea about every ten cycles (0.2 a cycle against +2), not every third (${teas[key]} in ${passes})`);
 	}
-	const upkeepPerCycle = memory.upkeep.rate * 10;
+	const last = planCorp(/** @type {any} */ (build()), memory, config, 1e6 + passes * 10_000);
+	const upkeepPerCycle = last.upkeep;
 	assert.ok(upkeepPerCycle > 0.1 * profitPerSecond * 10, "the case that broke: upkeep above the 10% that 90% dividends kept");
 	assert.ok((1 - rate) * profitPerSecond * 10 >= upkeepPerCycle * 0.9, `dividends keep the upkeep: rate ${rate}, upkeep ${upkeepPerCycle}`);
 	assert.ok(funds >= 150e6, "never below the reserve for long");
-	const last = planCorp(/** @type {any} */ (Object.assign(round3({ funds, isPublic: true }), { offer: { funds: 0, shares: 0, round: 5 } })), memory, config, 1e6 + passes * 10_000);
 	assert.ok(last.lines.some((line) => /^public: dividends .*tea and parties \$/.test(line)), "the status shows what tea and parties cost");
 });
 

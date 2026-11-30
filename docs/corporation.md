@@ -73,13 +73,15 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   tea once energy is 2 below the maximum (tea is a flat +2 capped at the maximum, so all of it counts), sell orders MAX at MP,
   Smart Supply, and the guide's exports in its order (Plants to the product division first, then the support division;
   Chemicals back). An office of 9 or more with no interns loses about 0.2% energy and morale a cycle, so tea comes about every
-  ten cycles per office. The planner keeps a running average of what tea and parties cost per second (`upkeepRate`).
+  ten cycles per office. What tea and parties cost a cycle comes from those formulas (`officeUpkeep`: the loss each cycle
+  over what a cup or a `keepUpWithin` party restores), not from what was bought, so a cup that waits passes for money isn't
+  counted once per pass.
 - **Offers**: taken once the round's setup is done, its research target is met, and the offer has stopped growing faster than
   `minGrowthPerHour` over `windowMinutes`, or after `maxHours` anyway. A self-funded corporation that has paid for the APIs can't
   finish its setup from profit, so when the setup waits on a purchase, there is no profit (and no research phase about to end),
   and the offer pays for that purchase, the offer is taken: on the first pass, before the spending lowers the valuation behind it.
   After round 4 it goes public with no new shares (`ipo`).
-- **Public**: dividends keep enough of each cycle's profit for the upkeep (that running average of tea and parties), to bring
+- **Public**: dividends keep enough of each cycle's profit for the upkeep (`officeUpkeep` over every office), to bring
   the funds back up to the reserve, and to afford the next thing the planner wants within `waitMinutes`, and pay out the
   rest, up to `maxRate`. A lower rate is issued at once; a higher one once it is `minChange` above the current one. Shady
   Accounting and Government Partnership (less tribute) from the budget.
@@ -105,8 +107,8 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   a time from its own profit. Waiting for more of the player's cash doesn't help (it can't be moved into the corporation);
   SF3.3 is the fix, and the advice says so.
 - **Tea and parties, not interns.** An office with a ninth of its staff as interns holds energy and morale with no upkeep,
-  at the cost of that ninth's work; the in-game guide prefers tea and parties, and the dividends now keep what they cost.
-  Worth comparing once the upkeep is measured in game.
+  at the cost of that ninth's work; the in-game guide prefers tea and parties, and the dividends keep what they cost. That is
+  about $76k per employee a cycle (a quarter of profit in the first BitNode 3 run), so interns are worth a look.
 - **Material and support divisions stop researching after round 2.** Their points went into quality for the offers; from
   round 3 they produce. Their research list stays in the config for anyone who gives them R&D jobs.
 
@@ -119,5 +121,5 @@ timings and amounts are untested against the real game; the first run in BitNode
 
 The first BitNode 3 run found the upkeep wrong: tea every 0.5 energy drop (most of each cup lost to the cap) and dividends
 that kept 10% of profit whatever tea and parties cost, so a public corporation spent all it kept on them, sat at its reserve
-and left the product division's offices "saving for tea". Tea now waits for its whole +2 and the dividends keep the measured
-upkeep (regression test in [`../tests/corp.test.mjs`](../tests/corp.test.mjs)).
+and left the product division's offices "saving for tea". Tea now waits for its whole +2 and the dividends keep the upkeep
+the formulas give (a first version averaged the purchases wanted each pass, which counted a waiting cup again every pass) (regression test in [`../tests/corp.test.mjs`](../tests/corp.test.mjs)).
