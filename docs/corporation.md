@@ -76,6 +76,11 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   ten cycles per office. What tea and parties cost a cycle comes from those formulas (`officeUpkeep`: the loss each cycle
   over what a cup or a `keepUpWithin` party restores), not from what was bought, so a cup that waits passes for money isn't
   counted once per pass.
+- **Interns** (`internsFor`, `corp.interns`): an office of 9 or more puts the share that holds energy and morale on Intern
+  (1/9, which brings the game's perfMult to 1; 1/6 while the funds are negative and the division loses money) when its tea and
+  parties with no interns (`officeUpkeep`) cost over 1.25 x that share's work, valued at the corporation's profit per cycle
+  per employee (`workerValue`), and takes them off again below 0.8 x. The rest of the office is shared out as before. Tea and
+  parties still top an office up after hires bring the averages down.
 - **Offers**: taken once the round's setup is done, its research target is met, and the offer has stopped growing faster than
   `minGrowthPerHour` over `windowMinutes`, or after `maxHours` anyway. A self-funded corporation that has paid for the APIs can't
   finish its setup from profit, so when the setup waits on a purchase, there is no profit (and no research phase about to end),
@@ -106,9 +111,11 @@ takes materials. Setup steps block cheaper spending until they are paid for.
 - **Self-funded start below SF3.3 is slow.** $100b of the $150b goes on the two APIs, so the first division opens one city at
   a time from its own profit. Waiting for more of the player's cash doesn't help (it can't be moved into the corporation);
   SF3.3 is the fix, and the advice says so.
-- **Tea and parties, not interns.** An office with a ninth of its staff as interns holds energy and morale with no upkeep,
-  at the cost of that ninth's work; the in-game guide prefers tea and parties, and the dividends keep what they cost. That is
-  about $76k per employee a cycle (a quarter of profit in the first BitNode 3 run), so interns are worth a look.
+- **Interns where they cost less than tea and parties, not always tea and parties.** The in-game guide says always tea and
+  parties, but at about $76k per employee a cycle they took a quarter of the profit in the first BitNode 3 run. Interns at
+  1/9 of an office cost that ninth's work and no money. Valuing that work at the corporation's profit per employee is rough
+  (the main product office's work is worth more than the average), so the switch has a 25% margin each way; `corp.interns:
+  false` keeps tea and parties everywhere.
 - **Material and support divisions stop researching after round 2.** Their points went into quality for the offers; from
   round 3 they produce. Their research list stays in the config for anyone who gives them R&D jobs.
 
@@ -122,4 +129,5 @@ timings and amounts are untested against the real game; the first run in BitNode
 The first BitNode 3 run found the upkeep wrong: tea every 0.5 energy drop (most of each cup lost to the cap) and dividends
 that kept 10% of profit whatever tea and parties cost, so a public corporation spent all it kept on them, sat at its reserve
 and left the product division's offices "saving for tea". Tea now waits for its whole +2 and the dividends keep the upkeep
-the formulas give (a first version averaged the purchases wanted each pass, which counted a waiting cup again every pass) (regression test in [`../tests/corp.test.mjs`](../tests/corp.test.mjs)).
+the formulas give (a first version averaged the purchases wanted each pass, which counted a waiting cup again every pass), and offices where tea and parties cost more than a ninth of their work use
+interns (regression tests in [`../tests/corp.test.mjs`](../tests/corp.test.mjs)).

@@ -453,6 +453,8 @@ export const DEFAULTS = {
 	//   reserveCycles: market cycles of expenses always kept (plus, during a research phase, the loss until its target).
 	//   keepUpWithin:  a party when morale is more than this below its maximum; tea once energy is at least 2 (tea's flat gain,
 	//                  capped at the maximum) or this far below it, whichever is more.
+	//   interns:       an office of 9 or more puts a ninth of its staff on Intern (which holds energy and morale) when its tea
+	//                  and parties would cost more than that ninth's share of the profit; false = always tea and parties.
 	//   warehouseFull: from round 3 a warehouse gets a level once it is this full. officeStep: offices grow this many at a time;
 	//                  supportOfficeRatio: the product division's other offices grow to this share of its main office.
 	//   productInvestShare: design and marketing investment of a new product, each, as a share of the funds.
@@ -488,6 +490,7 @@ export const DEFAULTS = {
 		ipo: true,
 		reserveCycles: 3,
 		keepUpWithin: 0.5,
+		interns: true,
 		boostShare: 0.8,
 		supportBoostShare: 0.5,
 		warehouseFull: 0.7,

@@ -21,7 +21,7 @@ export const RESULT_PORT = 49;
 
 /** The six cities (CityName), in the order offices are opened. */
 export const CITIES = ["Sector-12", "Aevum", "Chongqing", "New Tokyo", "Ishima", "Volhaven"];
-/** Jobs the planner fills (Intern and Unassigned are always set to 0). */
+/** Jobs the planner fills (plus Intern where internsFor says interns pay; Unassigned is always 0). */
 export const JOBS = ["Operations", "Engineer", "Business", "Management", "Research & Development"];
 /** The in-game guide's export amount: this cycle's consumption plus a tenth of the stock already there (Miscellany -> Export). */
 export const EXPORT_AMOUNT = "(IPROD+IINV/10)*(-1)";
@@ -31,6 +31,9 @@ const VALUATION_PER_FACILITY = 1.0079741404289038;
 const SECONDS_PER_CYCLE = 10;
 /** The game's flat random energy and morale loss each cycle averages half of 0.002 (OfficeSpace.process). */
 const RANDOM_DECAY = 0.001;
+/** Interns go in once an office's tea and parties cost this much more than the interns' lost work, and out below INTERNS_OFF. */
+const INTERNS_ON = 1.25;
+const INTERNS_OFF = 0.8;
 
 /**
  * How long after a research phase the last cycle's profit is still the phase's: new jobs start at the next START, produce
@@ -218,7 +221,8 @@ export function planCorp(input, memory, config, now = Date.now()) {
 	if (phase.active) kept.lastResearch = now;
 	const loss = Math.max(0, corp.expenses - corp.revenue);
 	const reserve = Math.max(0, corp.expenses) * SECONDS_PER_CYCLE * settings.reserveCycles + loss * phase.etaSeconds;
-	const ctx = { snap, settings, out, memory: kept, now, reserve, left: Math.max(0, corp.funds - reserve), blocked: false, blockedBy: /** @type {{ what: string, cost: number } | null} */ (null), upkeep: 0 };
+	const ctx = { snap, settings, out, memory: kept, now, reserve, left: Math.max(0, corp.funds - reserve), blocked: false, blockedBy: /** @type {{ what: string, cost: number } | null} */ (null), upkeep: 0,
+		workerValue: workerValue(snap), internOffices: 0 };
 
 	// The Office and Warehouse APIs come first: nothing below can be scripted without them.
 	for (const unlock of ["Warehouse API", "Office API"]) {
@@ -247,6 +251,7 @@ export function planCorp(input, memory, config, now = Date.now()) {
 	// Upkeep every pass: jobs, energy and morale, sell orders, exports, Smart Supply, product prices.
 	for (const [role, name] of Object.entries(named)) upkeep(ctx, name, role, round);
 	out.upkeep = ctx.upkeep;
+	if (ctx.internOffices) out.lines.push(`interns in ${ctx.internOffices} office${ctx.internOffices === 1 ? "" : "s"} (less than their tea and parties would cost)`);
 	exportsFor(ctx, named);
 	buyResearch(ctx, named, round);
 
@@ -401,8 +406,9 @@ function hire(ctx, name, city, role, round) {
 	if (missing <= 0) return;
 	const want = jobTargets(ctx, name, city, role, round, office.size);
 	const have = { ...office.employeeJobs };
+	const jobs = [...JOBS, "Intern"];
 	for (let index = 0; index < missing; index++) {
-		const job = JOBS.reduce((best, item) => ((want[item] ?? 0) - (have[item] ?? 0) > (want[best] ?? 0) - (have[best] ?? 0) ? item : best), JOBS[0]);
+		const job = jobs.reduce((best, item) => ((want[item] ?? 0) - (have[item] ?? 0) > (want[best] ?? 0) - (have[best] ?? 0) ? item : best), jobs[0]);
 		have[job] = (have[job] ?? 0) + 1;
 		ctx.out.calls.push(["corporation.hireEmployee", name, city, job]);
 	}
@@ -414,24 +420,64 @@ function hire(ctx, name, city, role, round) {
  * How many employees each job gets. Rounds 1-2 material divisions put everyone on research until the round's research target
  * (config corp.rounds[n].rp) is met, as the in-game guide does, then spread over production jobs; the product division's main
  * office spreads over production jobs (product development speed), its other offices keep one of each and put the rest on
- * research; from round 3 the material and support divisions weight Engineers double (material quality).
+ * research; from round 3 the material and support divisions weight Engineers double (material quality). Where Interns
+ * cost less than the office's tea and parties (internsFor), they come off the top.
  */
+/** @returns {Record<string, number>} */
 export function jobTargets(ctx, name, city, role, round, count) {
 	const { snap, settings } = ctx;
 	const division = snap.divisions[name];
 	const rpTarget = round <= 2 ? settings.rounds[round]?.rp?.[role] ?? 0 : 0;
 	if (role === "dummy") return {};
 	if (division.researchPoints < rpTarget) return { "Research & Development": count };
+	const interns = internsFor(ctx, name, city, count);
+	const workers = count - interns;
+	/** @type {Record<string, number>} */
+	let out;
 	if (role === "product" && city !== settings.mainCity) {
-		const base = count >= 5 ? 1 : 0;
-		const out = distribute(count >= 5 ? 4 : count, { Operations: 1, Engineer: 1, Business: 1, Management: 1 });
-		if (base) out["Research & Development"] = count - 4;
-		return out;
+		out = distribute(workers >= 5 ? 4 : workers, { Operations: 1, Engineer: 1, Business: 1, Management: 1 });
+		if (workers >= 5) out["Research & Development"] = workers - 4;
+	} else {
+		const weights = role === "product" || round <= 2
+			? { Operations: 1, Engineer: 1, Business: 1, Management: 1 }
+			: { Operations: 1, Engineer: 2, Business: 1, Management: 1 };
+		out = distribute(workers, weights);
 	}
-	const weights = role === "product" || round <= 2
-		? { Operations: 1, Engineer: 1, Business: 1, Management: 1 }
-		: { Operations: 1, Engineer: 2, Business: 1, Management: 1 };
-	return distribute(count, weights);
+	if (interns) out.Intern = interns;
+	return out;
+}
+
+/**
+ * Interns for an office of `count` (0 or the share that holds energy and morale). From 9 employees energy and morale fall by
+ * perfMult each cycle; interns at 1/9 of the office bring perfMult to 1 (1/6 while the corporation's funds are negative and
+ * the division loses money: OfficeSpace.process). They pay when the tea and parties they make unneeded (officeUpkeep with no
+ * interns) cost more than their lost work, valued at the corporation's profit per employee (workerValue). The switch has a
+ * margin (INTERNS_ON / INTERNS_OFF) so an office doesn't flip back and forth. `corp.interns: false` never uses them.
+ */
+export function internsFor(ctx, name, city, count) {
+	const { snap, settings } = ctx;
+	if (settings.interns === false || !(count >= 9) || !(ctx.workerValue >= 0)) return 0;
+	const division = snap.divisions[name];
+	const office = division.offices[city];
+	const losing = snap.corp.funds < 0 && division.lastCycleRevenue < division.lastCycleExpenses;
+	const need = Math.ceil(count * (1 / 9 + (losing ? 1 / 18 : 0)) - 1e-9);
+	const upkeep = officeUpkeep({ numEmployees: count, maxEnergy: office?.maxEnergy ?? 100, maxMorale: office?.maxMorale ?? 100 },
+		officePerfMult(count, 0, losing), snap.constants.teaCostPerEmployee ?? 500e3, settings.keepUpWithin);
+	const on = (office?.employeeJobs?.Intern ?? 0) >= need;
+	return internsPay(upkeep, need * ctx.workerValue, on) ? need : 0;
+}
+
+/** Whether interns pay: the office's tea and parties a cycle against the interns' lost work, with a margin either way. */
+export function internsPay(upkeepPerCycle, internCostPerCycle, on) {
+	return upkeepPerCycle > internCostPerCycle * (on ? INTERNS_OFF : INTERNS_ON);
+}
+
+/** What one employee's work is worth a cycle: the corporation's profit per cycle over all its employees (0 without profit). */
+export function workerValue(snap) {
+	let people = 0;
+	for (const division of Object.values(snap.divisions)) for (const office of Object.values(division.offices ?? {})) people += office.numEmployees ?? 0;
+	if (!people) return Infinity;
+	return Math.max(0, (snap.corp.revenue - snap.corp.expenses) * SECONDS_PER_CYCLE) / people;
 }
 
 /** `count` people over `weights` by largest remainder (ties to the job listed first). */
@@ -458,11 +504,12 @@ function upkeep(ctx, name, role, round) {
 		const office = division.offices[city];
 		if (office && !office.hired && office.numEmployees > 0) {
 			const want = jobTargets(ctx, name, city, role, round, office.numEmployees);
+			if (want.Intern) ctx.internOffices++;
 			const have = office.employeeJobs ?? {};
 			const differs = [...JOBS, "Intern", "Unassigned"].some((job) => (want[job] ?? 0) !== (have[job] ?? 0));
 			if (differs) {
 				for (const job of [...JOBS, "Intern"]) if (have[job]) out.calls.push(["corporation.setJobAssignment", name, city, job, 0]);
-				for (const job of JOBS) if (want[job]) out.calls.push(["corporation.setJobAssignment", name, city, job, want[job]]);
+				for (const job of [...JOBS, "Intern"]) if (want[job]) out.calls.push(["corporation.setJobAssignment", name, city, job, want[job]]);
 			}
 		}
 		if (office && office.numEmployees > 0) {

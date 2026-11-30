@@ -12,7 +12,7 @@ import {
 } from "/corp/formulas.js";
 import {
 	CITIES, packBatches, distribute, acceptOffer, offerGrowth, dividendRate, priceStep, exportRoutes, researchPhase, planCorp,
-	newMemory, nextProductName, readDivisionCalls, assembleSnapshot, activeRoles, officeUpkeep,
+	newMemory, nextProductName, readDivisionCalls, assembleSnapshot, activeRoles, officeUpkeep, internsPay, workerValue,
 } from "/corp/plan.js";
 import { corpApiFromInfo, seedMoneyFromInfo, corpApisFreeFromInfo, createRefusal } from "/utils/corporation.js";
 import { corpReady } from "/corp/ready.js";
@@ -441,6 +441,76 @@ test("regression: tea waiting for money is not counted as upkeep again every pas
 	close(waiting.upkeep, pass(100).upkeep, "the upkeep is what the offices cost a cycle, whether or not a cup is waiting");
 });
 
+test("internsPay: interns once tea and parties cost INTERNS_ON x their lost work, out again below INTERNS_OFF x", () => {
+	assert.equal(internsPay(100, 100, false), false, "equal costs: not worth switching on");
+	assert.equal(internsPay(130, 100, false), true, "tea and parties clearly dearer: interns");
+	assert.equal(internsPay(100, 100, true), true, "already on at equal costs: stays on");
+	assert.equal(internsPay(70, 100, true), false, "interns clearly dearer: back to tea");
+	assert.equal(internsPay(0, 0, false), false, "nothing to save: no interns");
+});
+
+test("interns: an office of 9+ puts the share that holds energy and morale on Intern when that costs less than its tea and parties", () => {
+	const jobsIn = (snap, cfg = config) => Object.fromEntries(planCorp(/** @type {any} */ (snap), null, cfg, 1e6).calls
+		.filter((call) => call[0] === "corporation.setJobAssignment" && call[1] === "Chemical" && call[2] === "Aevum" && call[4] > 0).map((call) => [call[3], call[4]]));
+	const withOffice = (size, { revenue = 0, funds = 50e9, interns = 0, losing = false } = {}) => {
+		const snap = round3({ funds });
+		Object.assign(snap.corp, { revenue, expenses: 0 });
+		const chem = snap.divisions.Chemical;
+		chem.offices.Aevum = OFFICE(size, { Operations: size - interns, ...(interns ? { Intern: interns } : {}) });
+		if (losing) Object.assign(chem, { lastCycleRevenue: 1, lastCycleExpenses: 2 });
+		return snap;
+	};
+	assert.equal(jobsIn(withOffice(18)).Intern, 2, "no profit: 18 people, 2 interns (1/9 brings perfMult to 1)");
+	close(officePerfMult(18, 2), 1, "which holds energy and morale");
+	assert.equal(jobsIn(withOffice(18, { funds: -1e9, losing: true })).Intern, 3, "negative funds and losing: 1/6, to cover the 0.001 penalty");
+	close(officePerfMult(18, 3, true), 1, "which holds them then");
+	assert.equal(jobsIn(withOffice(8)).Intern, undefined, "under 9 energy and morale grow by themselves");
+	assert.equal(jobsIn(withOffice(18), { corp: { ...settings, interns: false } }).Intern, undefined, "kill switch");
+	// A worker worth far more than the tea and parties it saves: no interns.
+	assert.equal(jobsIn(withOffice(18, { revenue: 1e12 })).Intern, undefined, "a very profitable corporation keeps everyone working");
+	// Between the margins the office keeps what it has.
+	const snap = withOffice(18);
+	const value = workerValue(snap);
+	assert.ok(value === 0, "no profit: a worker's share is 0");
+	const upkeep = officeUpkeep({ numEmployees: 18, maxEnergy: 100, maxMorale: 100 }, officePerfMult(18), 500e3, settings.keepUpWithin);
+	const people = Object.values(snap.divisions).reduce((sum, division) => sum + Object.values(division.offices).reduce((n, office) => n + office.numEmployees, 0), 0);
+	const between = (upkeep / 2) * people / 10; // revenue per second at which 2 interns cost exactly the upkeep
+	assert.equal(jobsIn(withOffice(18, { revenue: between })).Intern, undefined, "equal costs, none yet: stays without");
+	assert.equal(jobsIn(withOffice(18, { revenue: between, interns: 2 })).Intern, 2, "equal costs, already on: stays on");
+});
+
+test("regression: a public corporation whose tea and parties cost a quarter of its profit holds energy with interns and buys no tea", () => {
+	// The first BitNode 3 run: tea and parties at about $76k per employee a cycle, a quarter of the profit. Interns at 1/9
+	// cost less than that in lost work and keep perfMult at 1, so energy stays up with no tea.
+	const offices = ["Chemical", "Tobacco"].flatMap((name) => SIM_CITIES.map((city) => `${name}|${city}`));
+	const jobs = Object.fromEntries(offices.map((key) => [key, { Operations: 4, Engineer: 5, Business: 4, Management: 5 }]));
+	const energy = Object.fromEntries(offices.map((key) => [key, 100]));
+	let teas = 0;
+	for (let pass = 0; pass < 300; pass++) {
+		const snap = round3({ funds: 155e6, isPublic: true });
+		Object.assign(snap.corp, { revenue: 6.5e6 + 5e6, expenses: 5e6, dividendRate: 0.9 });
+		snap.offer = { funds: 0, shares: 0, round: 5 };
+		snap.divisions.Tobacco.products = ["Tobacco-1"];
+		snap.divisions.Tobacco.productData = { "Tobacco-1": { "Sector-12": { developmentProgress: 50, effectiveRating: 0, desiredSellPrice: "MP", desiredSellAmount: "MAX", stored: 0, productionAmount: 0, actualSellAmount: 0 } } };
+		for (const key of offices) {
+			const [name, city] = key.split("|");
+			snap.divisions[name].offices[city] = { ...OFFICE(18, jobs[key]), avgEnergy: energy[key] };
+		}
+		const plan = planCorp(/** @type {any} */ (snap), null, config, 1e6 + pass * 10_000);
+		for (const call of plan.calls) {
+			const key = `${call[1]}|${call[2]}`;
+			if (call[0] === "corporation.setJobAssignment" && jobs[key]) jobs[key][call[3]] = call[4];
+			if (call[0] === "corporation.buyTea" && jobs[key]) teas++;
+		}
+		for (const key of offices) energy[key] = Math.min(100, energy[key] * officePerfMult(18, jobs[key].Intern ?? 0) - 0.001);
+	}
+	for (const key of offices) {
+		assert.equal(jobs[key].Intern, 2, `${key}: a ninth on Intern`);
+		assert.ok(energy[key] > 99, `${key}: energy held (${energy[key].toFixed(2)})`);
+	}
+	assert.ok(teas <= offices.length, `at most the first top-up of tea per office, not one every ten cycles (${teas})`);
+});
+
 test("parties are priced with the office's perfMult: 0.998 with no interns, 0.999 more lost while funds are negative and the division loses money", () => {
 	const party = (funds, losing) => {
 		const snap = round3({ funds });
@@ -464,6 +534,7 @@ test("regression: a public corporation buys tea for every office (it saved for t
 	// in the order never got tea and the funds never rose above the reserve.
 	const profitPerSecond = 10e6;
 	const expenses = 5e6;
+	const teaOnly = { corp: { ...settings, interns: false } }; // the tea and dividend rules on their own (interns tested below)
 	const staff = { Operations: 4, Engineer: 4, Business: 3, Management: 4, "Research & Development": 3 };
 	const offices = ["Chemical", "Tobacco"].flatMap((name) => SIM_CITIES.map((city) => `${name}|${city}`));
 	const energy = Object.fromEntries(offices.map((key) => [key, 100]));
@@ -489,7 +560,7 @@ test("regression: a public corporation buys tea for every office (it saved for t
 	};
 	for (let pass = 0; pass < passes; pass++) {
 		const snap = build();
-		const plan = planCorp(/** @type {any} */ (snap), memory, config, 1e6 + pass * 10_000);
+		const plan = planCorp(/** @type {any} */ (snap), memory, teaOnly, 1e6 + pass * 10_000);
 		memory = plan.memory;
 		const tea = new Set(plan.calls.filter((call) => call[0] === "corporation.buyTea").map((call) => `${call[1]}|${call[2]}`));
 		const party = new Map(plan.calls.filter((call) => call[0] === "corporation.throwParty").map((call) => [`${call[1]}|${call[2]}`, call[3]]));
@@ -508,7 +579,7 @@ test("regression: a public corporation buys tea for every office (it saved for t
 		assert.ok(lowest[key] >= 100 - TEA_ENERGY - 1, `${key}: tea keeps its energy up (lowest ${lowest[key].toFixed(2)})`);
 		assert.ok(teas[key] <= passes / 8, `${key}: tea about every ten cycles (0.2 a cycle against +2), not every third (${teas[key]} in ${passes})`);
 	}
-	const last = planCorp(/** @type {any} */ (build()), memory, config, 1e6 + passes * 10_000);
+	const last = planCorp(/** @type {any} */ (build()), memory, teaOnly, 1e6 + passes * 10_000);
 	const upkeepPerCycle = last.upkeep;
 	assert.ok(upkeepPerCycle > 0.1 * profitPerSecond * 10, "the case that broke: upkeep above the 10% that 90% dividends kept");
 	assert.ok((1 - rate) * profitPerSecond * 10 >= upkeepPerCycle * 0.9, `dividends keep the upkeep: rate ${rate}, upkeep ${upkeepPerCycle}`);
@@ -549,7 +620,8 @@ test("research from round 3: Market-TA.I only together with II, and product-only
 test("product division jobs: the main office spreads over the four production jobs; the others keep one each and the rest research", () => {
 	const snap = round3();
 	for (const office of Object.values(snap.divisions.Tobacco.offices)) Object.assign(office, { size: 9, numEmployees: 9, employeeJobs: { Unassigned: 9 } });
-	const plan = planCorp(/** @type {any} */ (snap), null, config, 1e6);
+	// Interns off: with no profit they would take a ninth of each office (tested below).
+	const plan = planCorp(/** @type {any} */ (snap), null, { corp: { ...settings, interns: false } }, 1e6);
 	const jobs = (city) => Object.fromEntries(plan.calls.filter((call) => call[0] === "corporation.setJobAssignment" && call[1] === "Tobacco" && call[2] === city && call[4] > 0).map((call) => [call[3], call[4]]));
 	assert.deepEqual(jobs(settings.mainCity), distribute(9, { Operations: 1, Engineer: 1, Business: 1, Management: 1 }));
 	assert.deepEqual(jobs("Aevum"), { Operations: 1, Engineer: 1, Business: 1, Management: 1, "Research & Development": 5 });
