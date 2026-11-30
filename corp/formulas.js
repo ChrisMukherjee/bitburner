@@ -136,10 +136,23 @@ export function divisionProductionMult(cityMults) {
 	return Math.max(1, sum);
 }
 
+/** Tea's flat energy gain (OfficeSpace.process), capped at the office's maximum: tea bought less than this below it is partly wasted. */
+export const TEA_ENERGY = 2;
+
+/**
+ * The office's energy and morale multiplier each cycle (OfficeSpace.process): 1.002 under 9 employees; from 9, 1 plus
+ * 0.002 x 9 x min(1/9, interns/employees - 1/9), less 0.001 while the corporation's funds are negative and the division is
+ * losing money. With no interns that is 0.998: energy and morale fall about 0.2% a cycle.
+ */
+export function officePerfMult(employees, interns = 0, losing = false) {
+	if (!(employees > 0)) return 1;
+	if (employees < 9) return 1.002;
+	return 1 + 0.002 * Math.min(1 / 9, interns / employees - 1 / 9) * 9 - (losing ? 0.001 : 0);
+}
+
 /**
  * Party spend per employee that brings average morale from `morale` back to `maxMorale` in one cycle (Documentation ->
- * Corporation -> Office: (a k + x/1e6)(1 + x/1e7) = b, solved for x). perfMult is 1.002 under 9 employees, else 1 here
- * (no interns, funds positive).
+ * Corporation -> Office: (a k + x/1e6)(1 + x/1e7) = b, solved for x), k being the office's perfMult (officePerfMult).
  */
 export function partyCostPerEmployee(morale, maxMorale, perfMult = 1) {
 	const ak = morale * perfMult;

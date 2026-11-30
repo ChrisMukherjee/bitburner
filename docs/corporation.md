@@ -68,16 +68,21 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   the lowest-rated discontinued when full; prices from Market-TA.II once researched, before that a search for the highest
   price that still sells what is made (`priceStep`: grow the step until both sides are bracketed, then halve the gap; reopen by
   one step when the bounds meet, since demand drifts).
-- **Upkeep every pass**: jobs (material and support divisions weight Engineers double from round 3), tea and parties within
-  `keepUpWithin` of the maximum (the party cost solves the game's morale formula), sell orders MAX at MP, Smart Supply, and the
-  guide's exports in its order (Plants to the product division first, then the support division; Chemicals back).
+- **Upkeep every pass**: jobs (material and support divisions weight Engineers double from round 3), parties within
+  `keepUpWithin` of the maximum morale (the party cost solves the game's morale formula, with the office's real perfMult),
+  tea once energy is 2 below the maximum (tea is a flat +2 capped at the maximum, so all of it counts), sell orders MAX at MP,
+  Smart Supply, and the guide's exports in its order (Plants to the product division first, then the support division;
+  Chemicals back). An office of 9 or more with no interns loses about 0.2% energy and morale a cycle, so tea comes about every
+  ten cycles per office. The planner keeps a running average of what tea and parties cost per second (`upkeepRate`).
 - **Offers**: taken once the round's setup is done, its research target is met, and the offer has stopped growing faster than
   `minGrowthPerHour` over `windowMinutes`, or after `maxHours` anyway. A self-funded corporation that has paid for the APIs can't
   finish its setup from profit, so when the setup waits on a purchase, there is no profit (and no research phase about to end),
   and the offer pays for that purchase, the offer is taken: on the first pass, before the spending lowers the valuation behind it.
   After round 4 it goes public with no new shares (`ipo`).
-- **Public**: dividends keep enough of each cycle's profit to afford the next thing the planner wants within `waitMinutes` and
-  pay out the rest, up to `maxRate`. Shady Accounting and Government Partnership (less tribute) from the budget.
+- **Public**: dividends keep enough of each cycle's profit for the upkeep (that running average of tea and parties), to bring
+  the funds back up to the reserve, and to afford the next thing the planner wants within `waitMinutes`, and pay out the
+  rest, up to `maxRate`. A lower rate is issued at once; a higher one once it is `minChange` above the current one. Shady
+  Accounting and Government Partnership (less tribute) from the budget.
 - **Bribes**: once the valuation passes the game's $100t threshold, `bribes.cashShare` of what is left goes to the reputation
   the augmentation plan still needs (port 23 goals), for factions the player has joined. Reading a faction's reputation needs
   the Singularity API at 1x or 4x RAM; without it nothing is bribed.
@@ -99,6 +104,9 @@ takes materials. Setup steps block cheaper spending until they are paid for.
 - **Self-funded start below SF3.3 is slow.** $100b of the $150b goes on the two APIs, so the first division opens one city at
   a time from its own profit. Waiting for more of the player's cash doesn't help (it can't be moved into the corporation);
   SF3.3 is the fix, and the advice says so.
+- **Tea and parties, not interns.** An office with a ninth of its staff as interns holds energy and morale with no upkeep,
+  at the cost of that ninth's work; the in-game guide prefers tea and parties, and the dividends now keep what they cost.
+  Worth comparing once the upkeep is measured in game.
 - **Material and support divisions stop researching after round 2.** Their points went into quality for the offers; from
   round 3 they produce. Their research list stays in the config for anyone who gives them R&D jobs.
 
@@ -108,3 +116,8 @@ New. The simulator ([`../tests/support/fake-corp.mjs`](../tests/support/fake-cor
 costs and dynamic RAM check, a simplified economy) takes a BitNode 3 corporation through the four rounds to public in about two
 simulated hours without spending money it doesn't have or a worker over its RAM. Its economy is not the game's, so the
 timings and amounts are untested against the real game; the first run in BitNode 3 is the check.
+
+The first BitNode 3 run found the upkeep wrong: tea every 0.5 energy drop (most of each cup lost to the cap) and dividends
+that kept 10% of profit whatever tea and parties cost, so a public corporation spent all it kept on them, sat at its reserve
+and left the product division's offices "saving for tea". Tea now waits for its whole +2 and the dividends keep the measured
+upkeep (regression test in [`../tests/corp.test.mjs`](../tests/corp.test.mjs)).

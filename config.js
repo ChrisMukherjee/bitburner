@@ -451,7 +451,8 @@ export const DEFAULTS = {
 	//   boostShare:    the most of a warehouse boost materials may fill (less twice the room the division's own work used lately);
 	//                  supportBoostShare: the share of round 2's money left that goes to the support division's boosts.
 	//   reserveCycles: market cycles of expenses always kept (plus, during a research phase, the loss until its target).
-	//   keepUpWithin:  tea and parties when energy or morale is more than this below its maximum.
+	//   keepUpWithin:  a party when morale is more than this below its maximum; tea once energy is at least 2 (tea's flat gain,
+	//                  capped at the maximum) or this far below it, whichever is more.
 	//   warehouseFull: from round 3 a warehouse gets a level once it is this full. officeStep: offices grow this many at a time;
 	//                  supportOfficeRatio: the product division's other offices grow to this share of its main office.
 	//   productInvestShare: design and marketing investment of a new product, each, as a share of the funds.
@@ -466,8 +467,8 @@ export const DEFAULTS = {
 	//   price:         product prices before Market-TA.II: market price x a multiplier that goes up while stock sells out and
 	//                  down while it piles up, steps of `step` growing to maxStep until both sides are known, then halving the
 	//                  gap; never below minK.
-	//   dividends:     once public, keep enough profit to afford the next purchase within waitMinutes and pay out the rest (at
-	//                  most maxRate), changing the rate by at least minChange.
+	//   dividends:     once public, keep enough profit for tea and parties (measured), the reserve and the next purchase within
+	//                  waitMinutes, and pay out the rest (at most maxRate); a lower rate at once, a higher one by at least minChange.
 	//   bribes:        spend `cashShare` of the money left each pass on the reputation the augmentation plan still needs (needs a
 	//                  valuation of $100t and the Singularity API at 1x or 4x RAM to read faction reputation).
 	corp: {

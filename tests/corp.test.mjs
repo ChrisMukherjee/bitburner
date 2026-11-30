@@ -8,11 +8,11 @@ import { CITIES as SIM_CITIES, INDUSTRIES, SIZES, PRICES } from "./support/fake-
 import { loadConfig } from "/utils/config.js";
 import {
 	UPGRADES, upgradeCost, officeUpgradeCost, warehouseUpgradeCost, advertCost, warehouseSize, boostQuantities, cityMult,
-	divisionProductionMult, partyCostPerEmployee, FUNDING_ROUNDS, offerFor, playerDividends, BOOSTS,
+	divisionProductionMult, partyCostPerEmployee, FUNDING_ROUNDS, offerFor, playerDividends, BOOSTS, officePerfMult, TEA_ENERGY,
 } from "/corp/formulas.js";
 import {
 	CITIES, packBatches, distribute, acceptOffer, offerGrowth, dividendRate, priceStep, exportRoutes, researchPhase, planCorp,
-	newMemory, nextProductName, readDivisionCalls, assembleSnapshot, activeRoles,
+	newMemory, nextProductName, readDivisionCalls, assembleSnapshot, activeRoles, upkeepRate,
 } from "/corp/plan.js";
 import { corpApiFromInfo, seedMoneyFromInfo, corpApisFreeFromInfo, createRefusal } from "/utils/corporation.js";
 import { corpReady } from "/corp/ready.js";
@@ -48,6 +48,17 @@ test("game: the party that restores morale solves (morale x perf + x/1e6)(1 + x/
 		close((morale * perf + x / 1e6) * (1 + x / 1e7), max, `morale ${morale} -> ${max}`);
 	}
 	assert.equal(partyCostPerEmployee(100, 100), 0, "no party at full morale");
+});
+
+test("game: office perfMult is 1.002 under 9 employees, else 1 + 0.002 x 9 x min(1/9, interns/employees - 1/9), less 0.001 when losing", () => {
+	assert.equal(officePerfMult(8), 1.002, "under 9 employees energy and morale grow");
+	close(officePerfMult(18), 0.998, "no interns: 0.2% lost a cycle");
+	close(officePerfMult(18, 2), 1, "a ninth interns holds them");
+	close(officePerfMult(18, 4), 1.002, "two ninths regrow them");
+	close(officePerfMult(18, 9), 1.002, "capped at 1/9 above the ninth");
+	close(officePerfMult(18, 2, true), 0.999, "negative funds and a losing division take 0.001");
+	assert.equal(officePerfMult(0), 1, "an empty office");
+	assert.equal(TEA_ENERGY, 2, "tea's flat energy gain");
 });
 
 test("game: investment offers are valuation x the round's share x its multiplier; dividends are the owned share ^ (1 - tribute)", () => {
@@ -181,11 +192,25 @@ test("offerGrowth is null until the history spans the window, then the relative 
 	close(offerGrowth([{ t: 0, funds: 100 }, { t: window, funds: 110 }], window, window) ?? NaN, 0.1 * 6, "10% in 10 minutes is 60% an hour");
 });
 
-test("dividendRate keeps enough profit to afford the next want within the wait, pays out the rest up to maxRate", () => {
+test("dividendRate keeps enough profit for the upkeep every cycle and the next want within the wait, pays out the rest up to maxRate", () => {
 	assert.equal(dividendRate(0, 1e9, 60, 0.9), 0, "no profit, no dividends");
 	assert.equal(dividendRate(1e9, 0, 60, 0.9), 0.9, "nothing wanted: the most allowed");
 	assert.equal(dividendRate(1e9, 30e9, 60, 0.9), 0.5, "half of 60 cycles' profit pays for the want");
 	assert.equal(dividendRate(1e9, 100e9, 60, 0.9), 0, "a want bigger than the wait's profit keeps everything");
+	assert.equal(dividendRate(1e9, 0, 60, 0.9, 0.3e9), 0.7, "the upkeep each cycle is kept even with nothing else wanted");
+	assert.equal(dividendRate(1e9, 30e9, 60, 0.9, 0.3e9), 0.2, "upkeep plus the want's share of each cycle");
+	const odd = dividendRate(3e9, 0, 60, 0.9, 1e9);
+	assert.ok((1 - odd) * 3e9 >= 1e9, `rounded down, never keeping less than the upkeep: ${odd}`);
+});
+
+test("upkeepRate averages tea and parties per second over passes, a pass counting one to six market cycles", () => {
+	const first = upkeepRate(undefined, 100e6, 1e6);
+	close(first.rate, 0.1 * 100e6 / 10, "first pass: one cycle, a tenth of the way from 0");
+	let state = { rate: 0, t: 0 };
+	for (let pass = 1; pass <= 200; pass++) state = upkeepRate(state, pass % 4 === 0 ? 40e6 : 0, pass * 10_000);
+	assert.ok(Math.abs(state.rate - 1e6) <= 0.25e6, `tea every fourth cycle averages out to its price over four cycles: ${state.rate}`);
+	const late = upkeepRate({ rate: 0, t: 0.5e6 }, 600e6, 1.5e6);
+	close(late.rate, 0.1 * 600e6 / 60, "a long gap counts at most six cycles");
 });
 
 test("priceStep finds the highest price that still sells what is made (a market that takes up to 1.5 x made x (5/k)^2)", () => {
@@ -387,7 +412,7 @@ test("exports: routes already in the guide's order are left alone; a wrong order
 	], "only Aevum's Plants, rebuilt product division first");
 });
 
-test("morale and energy: a party or tea only once more than keepUpWithin below the maximum", () => {
+test("morale and energy: a party once more than keepUpWithin below the maximum; tea once all of its +2 counts", () => {
 	const low = round3();
 	low.divisions.Agriculture.offices.Aevum.avgMorale = 90;
 	low.divisions.Agriculture.offices.Aevum.avgEnergy = 90;
@@ -396,6 +421,80 @@ test("morale and energy: a party or tea only once more than keepUpWithin below t
 	const near = round3();
 	near.divisions.Agriculture.offices.Aevum.avgMorale = 100 - settings.keepUpWithin / 2;
 	assert.ok(!names(planCorp(/** @type {any} */ (near), null, config, 1e6)).includes("throwParty"), "within keepUpWithin: no party");
+	const tea = (energy) => { const snap = round3(); snap.divisions.Agriculture.offices.Aevum.avgEnergy = energy; return names(planCorp(/** @type {any} */ (snap), null, config, 1e6)).includes("buyTea"); };
+	assert.ok(!tea(100 - (TEA_ENERGY + settings.keepUpWithin) / 2), "less than tea's gain below the maximum: part of it would be lost to the cap");
+	assert.ok(tea(100 - TEA_ENERGY), "tea's whole gain below the maximum: tea");
+});
+
+test("parties are priced with the office's perfMult: 0.998 with no interns, 0.999 more lost while funds are negative and the division loses money", () => {
+	const party = (funds, losing) => {
+		const snap = round3({ funds });
+		const chem = snap.divisions.Chemical;
+		chem.offices.Aevum = { ...OFFICE(18, { Operations: 4, Engineer: 7, Business: 4, Management: 3 }), avgMorale: 90 };
+		if (losing) Object.assign(chem, { lastCycleRevenue: 1, lastCycleExpenses: 2 });
+		const plan = planCorp(/** @type {any} */ (snap), null, config, 1e6);
+		const bought = plan.calls.find((call) => call[0] === "corporation.throwParty" && call[1] === "Chemical" && call[2] === "Aevum")?.[3];
+		// With negative funds nothing is affordable: the party is a want, priced the same way.
+		const wanted = plan.wants.find((want) => want.what === "a party in Chemical Aevum");
+		return bought ?? (wanted ? wanted.cost / 18 : undefined);
+	};
+	assert.equal(party(50e9, false), Math.ceil(partyCostPerEmployee(90, 100, officePerfMult(18))), "no interns, funds positive");
+	assert.equal(party(-1e9, true), Math.ceil(partyCostPerEmployee(90, 100, officePerfMult(18, 0, true))), "negative funds and a losing division");
+	assert.equal(party(-1e9, false), Math.ceil(partyCostPerEmployee(90, 100, officePerfMult(18))), "negative funds alone: no penalty");
+});
+
+test("regression: a public corporation buys tea for every office (it saved for tea in one office for hours): tea once its +2 fits, dividends keep the upkeep", () => {
+	// Twelve 18-person offices lose 0.2% energy and morale a cycle (no interns). Before the fix tea came every 0.5 drop (every
+	// third cycle, four times the energy's price) and dividends kept 10% of profit, less than that upkeep: the last offices
+	// in the order never got tea and the funds never rose above the reserve.
+	const profitPerSecond = 10e6;
+	const expenses = 5e6;
+	const staff = { Operations: 4, Engineer: 4, Business: 3, Management: 4, "Research & Development": 3 };
+	const offices = ["Chemical", "Tobacco"].flatMap((name) => SIM_CITIES.map((city) => `${name}|${city}`));
+	const energy = Object.fromEntries(offices.map((key) => [key, 100]));
+	const morale = Object.fromEntries(offices.map((key) => [key, 100]));
+	const teas = Object.fromEntries(offices.map((key) => [key, 0]));
+	const lowest = Object.fromEntries(offices.map((key) => [key, 100]));
+	let funds = 155e6;
+	let rate = 0.9;
+	let memory = null;
+	const passes = 400;
+	for (let pass = 0; pass < passes; pass++) {
+		const snap = round3({ funds, isPublic: true });
+		Object.assign(snap.corp, { revenue: profitPerSecond + expenses, expenses, dividendRate: rate, valuation: 12e9 });
+		snap.offer = { funds: 0, shares: 0, round: 5 };
+		const tob = snap.divisions.Tobacco;
+		tob.products = ["Tobacco-1"];
+		tob.productData = { "Tobacco-1": { "Sector-12": { developmentProgress: 50, effectiveRating: 0, desiredSellPrice: "MP", desiredSellAmount: "MAX", stored: 0, productionAmount: 0, actualSellAmount: 0 } } };
+		for (const key of offices) {
+			const [name, city] = key.split("|");
+			snap.divisions[name].offices[city] = { ...OFFICE(18, staff), avgEnergy: energy[key], avgMorale: morale[key] };
+		}
+		const plan = planCorp(/** @type {any} */ (snap), memory, config, 1e6 + pass * 10_000);
+		memory = plan.memory;
+		const tea = new Set(plan.calls.filter((call) => call[0] === "corporation.buyTea").map((call) => `${call[1]}|${call[2]}`));
+		const party = new Map(plan.calls.filter((call) => call[0] === "corporation.throwParty").map((call) => [`${call[1]}|${call[2]}`, call[3]]));
+		rate = plan.calls.findLast((call) => call[0] === "corporation.issueDividends")?.[1] ?? rate;
+		// The next START: the game's energy and morale step (OfficeSpace.process, perfMult 0.998), then the cycle's profit.
+		for (const key of offices) {
+			if (tea.has(key)) teas[key]++;
+			energy[key] = Math.min(100, energy[key] * officePerfMult(18) + (tea.has(key) ? TEA_ENERGY : 0));
+			const x = party.get(key) ?? 0;
+			morale[key] = Math.min(100, (morale[key] * officePerfMult(18) + x / 1e6) * (1 + x / 1e7));
+			if (pass >= passes / 2) lowest[key] = Math.min(lowest[key], energy[key]);
+		}
+		funds += profitPerSecond * 10 * (1 - rate) - plan.spent;
+	}
+	for (const key of offices) {
+		assert.ok(lowest[key] >= 100 - TEA_ENERGY - 1, `${key}: tea keeps its energy up (lowest ${lowest[key].toFixed(2)})`);
+		assert.ok(teas[key] <= passes / 8, `${key}: tea about every ten cycles (0.2 a cycle against +2), not every third (${teas[key]} in ${passes})`);
+	}
+	const upkeepPerCycle = memory.upkeep.rate * 10;
+	assert.ok(upkeepPerCycle > 0.1 * profitPerSecond * 10, "the case that broke: upkeep above the 10% that 90% dividends kept");
+	assert.ok((1 - rate) * profitPerSecond * 10 >= upkeepPerCycle * 0.9, `dividends keep the upkeep: rate ${rate}, upkeep ${upkeepPerCycle}`);
+	assert.ok(funds >= 150e6, "never below the reserve for long");
+	const last = planCorp(/** @type {any} */ (Object.assign(round3({ funds, isPublic: true }), { offer: { funds: 0, shares: 0, round: 5 } })), memory, config, 1e6 + passes * 10_000);
+	assert.ok(last.lines.some((line) => /^public: dividends .*tea and parties \$/.test(line)), "the status shows what tea and parties cost");
 });
 
 test("bribes: once the valuation passes the game's threshold, for joined factions short of their goal", () => {
