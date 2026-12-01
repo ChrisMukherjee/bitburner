@@ -233,3 +233,102 @@ test("the game refuses the install (nothing bought): startup.js is started again
 	await installMain(world.ns);
 	assert.ok(world.names("home").includes("startup.js"));
 });
+
+// --- install-augs.js: the safeguard's freshness checks, the reset log, and what it does when something is missing ---
+
+const MINUTE = 60_000;
+const RESET_LOG = "data/reset-log.json";
+
+/**
+ * install-augs.js in a world where the plan was written `planAge` ms ago, the last install was `sinceInstall` ms ago, and the
+ * planner (buy-augs.js --plan) writes `planned` (a plan's changes; null = it writes nothing).
+ */
+function guarded({ planAge = 0, sinceInstall = 60 * MINUTE, planned = null, planChanges = {}, flags = {}, files = {}, scriptRam = () => 2, homeRam = 256, installReturns } = {}) {
+	const ran = [];
+	const now = Date.now();
+	const world = fakeWorld({
+		homeRam, node: 4, scriptRam,
+		files: { [PLAN]: JSON.stringify(plan({ affordable: [], queued: ["A"], checkedAt: now - planAge, ...planChanges })), ...files },
+		onExec: (script, args, w) => {
+			ran.push([script, ...args].join(" "));
+			if (script === "singularity/buy-augs.js" && planned) w.ns.files[PLAN] = JSON.stringify(plan({ affordable: [], queued: ["A"], checkedAt: Date.now(), ...planned }));
+			return { exits: script !== "startup.js" };
+		},
+		overrides: {
+			flags: () => ({ force: false, "keep-cash": false, _: ["startup.js"], ...flags }),
+			getResetInfo: () => ({ currentNode: 4, ownedSF: new Map(), lastAugReset: now - sinceInstall }),
+			singularity: { installAugmentations: (after) => { ran.push(`install ${after}`); return installReturns; } },
+		},
+	});
+	return { world, ran, installed: () => ran.some((line) => line.startsWith("install ")) };
+}
+
+test("install: a plan up to 5 minutes old from this run is used as it is; an older one is checked again by the planner first", async () => {
+	const fresh = guarded({ planAge: 4 * MINUTE });
+	await installMain(fresh.world.ns);
+	assert.ok(!fresh.ran.includes("singularity/buy-augs.js --plan"));
+	assert.ok(fresh.installed());
+	const old = guarded({ planAge: 6 * MINUTE, planned: {} });
+	await installMain(old.world.ns);
+	assert.equal(old.ran[0], "singularity/buy-augs.js --plan", "the advice is re-checked before anything is spent");
+	assert.ok(old.installed(), "the fresh plan still says RESET");
+});
+
+test("install: a plan from before the last install is the previous run's, however new it is", async () => {
+	const { world, ran } = guarded({ planAge: MINUTE, sinceInstall: 30_000, planned: { decision: { reset: false, reason: "this run: wait" } } });
+	await installMain(world.ns);
+	assert.equal(ran[0], "singularity/buy-augs.js --plan");
+	assert.ok(!ran.some((line) => line.startsWith("install ")), "this run's own advice says wait");
+	assert.ok(world.ns.terminal.some((line) => /reset advice is WAIT: this run: wait/.test(line)));
+});
+
+test("install: no fresh plan from the planner, or no room to run it, means no install", async () => {
+	const silent = guarded({ planAge: 10 * MINUTE, planned: null });
+	await installMain(silent.world.ns);
+	assert.ok(!silent.installed());
+	assert.ok(silent.world.ns.terminal.some((line) => /didn't write a fresh data\/aug-plan\.json/.test(line)));
+	const cramped = guarded({ planAge: 10 * MINUTE, planned: {}, homeRam: 16, scriptRam: (script) => (script === "singularity/buy-augs.js" ? 32 : 2) });
+	await installMain(cramped.world.ns);
+	assert.ok(!cramped.installed());
+	assert.ok(cramped.world.ns.terminal.some((line) => /no room on home for singularity\/buy-augs\.js/.test(line)));
+});
+
+test("install: a script to run afterwards that isn't on home stops everything before any money is spent", async () => {
+	const { world, ran } = guarded({ flags: { _: ["nowhere.js"] } });
+	await installMain(world.ns);
+	assert.deepEqual(ran, []);
+	assert.ok(world.ns.terminal.some((line) => /nowhere\.js isn't on home, not installing/.test(line)));
+});
+
+test("install: a home buyer with no room is skipped with a note, and the install goes ahead", async () => {
+	const { world, ran, installed } = guarded({ flags: { force: true }, homeRam: 16, scriptRam: (script) => (script === "singularity/upgrade-home-ram.js" ? 32 : 2) });
+	await installMain(world.ns);
+	assert.ok(!ran.includes("singularity/upgrade-home-ram.js --once --spend-all"));
+	assert.ok(ran.includes("singularity/upgrade-home-cores.js --once --spend-all"));
+	assert.ok(world.ns.terminal.some((line) => /No room on home for singularity\/upgrade-home-ram\.js/.test(line)));
+	assert.ok(installed());
+});
+
+test("install: the reset log gets the plan's figures for this run, nothing from an older plan, and keeps the last 40 entries", async () => {
+	const decision = { reset: true, push: false, reason: "value per hour fell", value: 12, rate: 3, best: { inMinutes: 30 } };
+	const old = Array.from({ length: 45 }, (_, i) => ({ at: i }));
+	const current = guarded({ flags: { force: true }, planAge: MINUTE, planChanges: { decision, incomeHistory: { samples: [[1, 100], [2, 250]] } }, files: { [RESET_LOG]: JSON.stringify(old) } });
+	await installMain(current.world.ns);
+	const log = JSON.parse(current.world.ns.files[RESET_LOG]);
+	assert.equal(log.length, 40);
+	assert.equal(log[0].at, 6, "the oldest are dropped");
+	assert.deepEqual({ ...log.at(-1), at: 0 }, { at: 0, runMinutes: 60, bought: 1, value: 12, rate: 3, best: { inMinutes: 30 }, reason: "value per hour fell", income: 250 });
+	const previous = guarded({ flags: { force: true }, planAge: MINUTE, sinceInstall: 30_000, planChanges: { decision }, files: { [RESET_LOG]: "not json" } });
+	await installMain(previous.world.ns);
+	const entry = JSON.parse(previous.world.ns.files[RESET_LOG]);
+	assert.equal(entry.length, 1, "a broken log starts over");
+	assert.deepEqual([entry[0].value, entry[0].rate, entry[0].reason, entry[0].income], [null, null, null, null], "a plan from before the last install describes another run");
+});
+
+test("install refused by the game with no script to run afterwards: it says so and starts nothing", async () => {
+	const { world } = guarded({ flags: { force: true, _: [] }, installReturns: false });
+	await installMain(world.ns);
+	assert.ok(world.ns.terminal.some((line) => /Not installed: no augments are bought/.test(line)));
+	assert.ok(!world.ns.terminal.some((line) => /Started/.test(line)));
+	assert.ok(!world.names("home").includes("startup.js"));
+});

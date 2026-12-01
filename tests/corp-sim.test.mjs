@@ -40,6 +40,11 @@ test("BitNode 3 for four hours: seed money, the four investment rounds in order,
 	const posted = JSON.parse(String(sim.ns.peek(48)));
 	assert.ok(posted.shares?.cash > 0 && posted.shares.sellable === corp.numShares - 1, "public: what the player's shares would raise is posted for the augment planner");
 	assert.ok(firstTime(sim, "accepted round 1") < 1 * HOUR, "round 1 within the first hour");
+	// The milestones the player should hear about, each once, and only when the game took them
+	const toasts = sim.ns.toasts;
+	assert.equal(toasts.filter((line) => /created \S+ on seed money/.test(line)).length, 1);
+	assert.deepEqual(toasts.map((line) => line.match(/accepted the round (\d) investment/)?.[1]).filter(Boolean), ["1", "2", "3", "4"]);
+	assert.equal(toasts.filter((line) => /went public/.test(line)).length, 1);
 });
 
 test("BitNode 3 with corp.dividends.weighOwnership off: once public, dividends reach the player", async () => {

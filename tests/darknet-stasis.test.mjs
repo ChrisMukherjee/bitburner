@@ -134,3 +134,58 @@ test("promotion stops for stocks no longer held and with no threads wanted", () 
 	retargetPromoters(ns, ["AAA"], 0, promoters);
 	assert.deepEqual(promoters, {});
 });
+
+/** A darkweb with `maxRam`, `phishers` phishing workers (3.65GB each) and promoter workers that are alive while in `alive`. */
+function promoterHost({ maxRam = 10, phishers = 0, holdings = { AAA: 10 }, alive = new Set(), passwords = { darkweb: "p" } } = {}) {
+	const procs = Array.from({ length: phishers }, (_, i) => ({ pid: 900 + i, filename: "darknet/phish.js", threads: 1 }));
+	const started = [];
+	const killed = [];
+	const ns = fakeNs({ files: { "data/darknet-passwords.txt": JSON.stringify(passwords) }, overrides: {
+		format: { percent: (v) => String(v) },
+		getScriptRam: () => 3.6,
+		getServerMaxRam: () => maxRam,
+		getServerUsedRam: () => procs.length * 3.65,
+		isRunning: (pid) => alive.has(pid),
+		kill: (pid) => { killed.push(pid); const at = procs.findIndex((proc) => proc.pid === pid); if (at >= 0) procs.splice(at, 1); return true; },
+		ps: () => procs.map((proc) => ({ ...proc })),
+		scp: () => true,
+		exec: (script, host, threads, sym) => { started.push({ host, threads, sym }); return 500 + started.length; },
+		stock: { getPosition: (sym) => [holdings[sym] ?? 0, 0, 0, 0], getBidPrice: () => 1, getVolatility: () => 0.01 },
+		dnet: { getStasisLinkedServers: () => [], connectToSession: () => ({ success: true }) },
+	} });
+	return { ns, started, killed, procs };
+}
+
+test("a promoted stock whose workers all stopped gets new ones; one still running is left alone", () => {
+	const dead = promoterHost();
+	const promoters = { AAA: { workers: [{ pid: 1, host: "darkweb", threads: 2 }], threads: 2 } };
+	retargetPromoters(dead.ns, ["AAA"], 2, promoters);
+	assert.deepEqual(dead.started, [{ host: "darkweb", threads: 2, sym: "AAA" }], "the dead worker is replaced");
+	const live = promoterHost({ alive: new Set([1]) });
+	const kept = { AAA: { workers: [{ pid: 1, host: "darkweb", threads: 2 }], threads: 2 } };
+	retargetPromoters(live.ns, ["AAA"], 2, kept);
+	assert.deepEqual(live.started, [], "no second copy");
+	assert.deepEqual(live.killed, []);
+});
+
+test("phishing workers are stopped one at a time until the promoter threads fit, and no more", () => {
+	// 10GB with two 3.65GB phishers: 2.7GB free; 2 promoter threads need 7.2GB
+	const both = promoterHost({ phishers: 2 });
+	retargetPromoters(both.ns, ["AAA"], 2, {});
+	assert.equal(both.killed.length, 2, "one stop frees only 6.35GB");
+	assert.deepEqual(both.started, [{ host: "darkweb", threads: 2, sym: "AAA" }]);
+	const one = promoterHost({ phishers: 1 }); // 6.35GB free: one promoter thread fits, two need one stop
+	retargetPromoters(one.ns, ["AAA"], 1, {});
+	assert.deepEqual(one.killed, [], "one thread already fits beside the phisher");
+	assert.equal(one.started[0].threads, 1);
+});
+
+test("too few threads to give each held stock one, or no darknet server to run on: nothing is started", () => {
+	const thin = promoterHost({ holdings: { AAA: 10, BBB: 5 } });
+	retargetPromoters(thin.ns, ["AAA", "BBB"], 1, {});
+	assert.deepEqual(thin.started, [], "1 thread over 2 stocks is 0 each");
+	const nowhere = promoterHost({ passwords: {} });
+	retargetPromoters(nowhere.ns, ["AAA"], 2, {});
+	assert.deepEqual(nowhere.started, []);
+	assert.match(nowhere.ns.logs.join("\n"), /--promote skipped: no darknet server to run it on/);
+});

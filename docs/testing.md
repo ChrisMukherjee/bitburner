@@ -172,7 +172,14 @@ every hint shape. Mutation checks (60 flips sampled, before and after): `crawler
 82 %, `hint-interpreter.js` 34 % to 85 % of its 47. Lines run: 52 % to 97 %, 53 % to 100 % and 77 % to 100 %. What is
 left is mostly the order of solver branches for rarer models and summary wording. No script bug turned up.
 
-**Current state:** about 1,090 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
+**Scripts that spend money or can't be undone (2026-12-01).** Mutation checks (60 flips sampled, or every flip where a
+script has fewer), before and after: `install-augs.js` 60 % to 96 % of 25 (the plan's freshness, the reset log, missing
+pieces), `buy-programs.js` 63 % to 100 % of 16 (TOR, refusals, the note for startup.js), `stock-trader.js` 70 % to 78 % (the
+promoters), `corp-manager.js` 36 % to 46 % of 28 (the milestone notifications). The corporation's other misses are reads
+that only matter past the bribe valuation or in rare restarts, which the four-hour simulator does not reach; a run that long
+for each case would cost minutes per mutation check. No script bug turned up.
+
+**Current state:** about 1,110 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
 step, home-upgrade hold, Daedalus and Bladeburner settings, batcher thread math, landing order and prep with and without
 Formulas.exe, RAM pool and RAM reservations, the income rate and spending policy, the batcher's main loop in a hacking simulator, startup.js stages and one-shots, gym and study
 choice, player-work's passes in a player simulator, income curve, augment filter, BitNode route,
