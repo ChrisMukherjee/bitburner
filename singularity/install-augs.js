@@ -51,7 +51,7 @@ export async function main(ns) {
 	const resetInfo = ns.getResetInfo();
 	if (!requireApi(ns, "singularity", singularityFromInfo(resetInfo).available, resetInfo, loadConfig(ns))) return;
 	const flags = ns.flags([["force", false], ["keep-cash", false]]);
-	const afterReset = flags._[0];
+	const afterReset = flags._[0] === undefined ? undefined : String(flags._[0]);
 	if (afterReset !== undefined && !ns.fileExists(afterReset, "home")) {
 		ns.tprint(`${afterReset} isn't on home, not installing.`);
 		return;
