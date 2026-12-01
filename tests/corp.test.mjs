@@ -14,7 +14,7 @@ import {
 import {
 	CITIES, packBatches, distribute, acceptOffer, offerGrowth, dividendRate, priceStep, exportRoutes, researchPhase, planCorp,
 	newMemory, nextProductName, readDivisionCalls, assembleSnapshot, activeRoles, officeUpkeep, internsPay, workerValue,
-	dividendWorth, ownerRate, shareCash,
+	dividendWorth, ownerRate, shareCash, lastSaleNote,
 } from "/corp/plan.js";
 import { readShareCash } from "/utils/corp-shares.js";
 import { main as sellSharesMain } from "/corp/workers/sell-shares.js";
@@ -573,6 +573,19 @@ test("dividends: weighOwnership false is the kill switch (pay out what isn't nee
 	assert.equal(issued(planCorp(/** @type {any} */ (noShares), null, config, 1e6)), settings.dividends.maxRate, "so the need rule decides");
 });
 
+test("the shares line says when the owned share fell because the player sold, from the recorded sales (the corporation never issues shares)", () => {
+	const snap = /** @type {any} */ (publicCorp());
+	Object.assign(snap.corp, { sharePrice: 600, shareSaleCooldown: 0 });
+	const now = 1e9;
+	const without = planCorp(snap, null, config, now).lines.find((line) => line.startsWith("shares:")) ?? "";
+	assert.ok(!/last sale/.test(without), "no recorded sale: nothing to explain");
+	snap.shareSales = [{ time: now - 90 * 60_000, shares: 8.6e7, proceeds: 120e9, ownedBefore: 0.067, ownedAfter: 0.009 }];
+	const line = planCorp(snap, null, config, now).lines.find((entry) => entry.startsWith("shares:")) ?? "";
+	assert.match(line, /last sale 90 min ago: 6\.7% to 0\.9% for \$120/, "the drop is attributed to the sale, with when and what it raised");
+	assert.equal(lastSaleNote([], now), "");
+	assert.equal(lastSaleNote(undefined, now), "", "no record: nothing");
+});
+
 test("shares: a public corporation posts what all but one of the player's shares would raise; 0 on cooldown; kill switch", () => {
 	const snap = publicCorp();
 	Object.assign(snap.corp, { sharePrice: 600, shareSaleCooldown: 0 });
@@ -602,6 +615,14 @@ test("sell-shares worker: sells the fewest shares that raise the sum; nothing du
 	const corp = { public: true, shareSaleCooldown: 0, sharePrice: 700, valuation: 1e12, numShares: 0.1e9, totalShares: 1.5e9 };
 	assert.deepEqual(await run(corp, "5e9"), [sharesForCash(5e9, corp).shares], "the formula's count");
 	assert.deepEqual(await run(corp, "all"), [0.1e9 - 1], "all but one");
+	const files = {};
+	const ns = fakeNs({ files, overrides: { args: ["all"], format: { number: (v) => String(v) }, corporation: { getCorporation: () => corp, sellShares: () => {} } } });
+	await sellSharesMain(/** @type {any} */ (ns));
+	const recorded = JSON.parse(ns.files["data/corp-share-sales.json"]);
+	assert.equal(recorded.length, 1, "the sale is recorded for the status line");
+	assert.ok(Math.abs(recorded[0].ownedBefore - 0.1e9 / 1.5e9) < 1e-12 && recorded[0].ownedAfter < 1e-6, "the owned share before and after");
+	await sellSharesMain(/** @type {any} */ (ns));
+	assert.equal(JSON.parse(ns.files["data/corp-share-sales.json"]).length, 2, "later sales are appended");
 	assert.deepEqual(await run({ ...corp, shareSaleCooldown: 100 }, "5e9"), [], "cooldown: no sale");
 	assert.deepEqual(await run({ ...corp, public: false }, "5e9"), [], "private: no sale");
 	assert.deepEqual(await run(corp, "nonsense"), [], "no sum: no sale");

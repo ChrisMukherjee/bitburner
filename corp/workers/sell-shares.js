@@ -41,5 +41,29 @@ export async function main(ns) {
 		return;
 	}
 	ns.corporation.sellShares(shares);
-	ns.tprint(`[corp] sold ${ns.format.number(shares)} shares for about $${ns.format.number(proceeds)}; you own ${((corp.numShares - shares) / corp.totalShares * 100).toFixed(2)}% now.`);
+	const ownedBefore = corp.numShares / corp.totalShares;
+	const ownedAfter = (corp.numShares - shares) / corp.totalShares;
+	ns.tprint(`[corp] sold ${ns.format.number(shares)} shares for about $${ns.format.number(proceeds)}; you own ${(ownedAfter * 100).toFixed(2)}% now.`);
+	recordSale(ns, { time: Date.now(), shares, proceeds, ownedBefore, ownedAfter });
+}
+
+/** The file corp-manager.js reads so its status line can say why the owned share fell (the sale itself only prints once). */
+export const SALES_FILE = "data/corp-share-sales.json";
+
+/**
+ * Appends a sale to the record (the last 10 are kept).
+ * @param {NS} ns
+ * @param {{ time: number, shares: number, proceeds: number, ownedBefore: number, ownedAfter: number }} sale
+ */
+export function recordSale(ns, sale) {
+	/** @type {any[]} */
+	let sales = [];
+	try {
+		const old = JSON.parse(String(ns.read(SALES_FILE)) || "[]");
+		if (Array.isArray(old)) sales = old;
+	} catch {
+		// an unreadable record starts a new one
+	}
+	sales.push(sale);
+	ns.write(SALES_FILE, JSON.stringify(sales.slice(-10)), "w");
 }

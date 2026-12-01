@@ -3,7 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeWorld } from "./support/fake-world.mjs";
-import { main } from "/tools/status.js";
+import { readFileSync } from "node:fs";
+import { fakeNs } from "./support/fake-ns.mjs";
+import { main, parseStartupScripts, goProgress } from "/tools/status.js";
+import { progressOf } from "/go/go-bot.js";
+import { daemonLevelFor } from "/utils/route-progress.js";
+import { DEFAULT_ROTATION } from "/go/go-plan.js";
+import { loadConfig } from "/utils/config.js";
 
 const NOW = 1_700_000_000_000;
 const HOUR = 3600_000;
@@ -265,4 +271,126 @@ test("Go line: the bot's focus, and the opponent still climbing is the one being
 	assert.match(text, /Netburners 5 ?%/);
 	const none = await run({});
 	assert.match(none, /Go: bot not running/);
+});
+
+test("BitNode line: a suggestion the plan only shows (bitnodeRouteAuto off) is not treated as the next BitNode, since nothing destroys toward it", async () => {
+	const config = (auto) => ({ files: { "data/config.json": JSON.stringify({ bitnodeRoute: [], bitnodeRouteAuto: auto }) } });
+	const shown = (await run(config(false))).split("\n").find((line) => line.startsWith("BitNode 1:")) ?? "";
+	assert.match(shown, /next none set \(you pick; the plan suggests BitNode \d+/, shown);
+	const auto = (await run(config(true))).split("\n").find((line) => line.startsWith("BitNode 1:")) ?? "";
+	assert.match(auto, /next BitNode \d+ \(plan: SF\d+\.\d+\)/, "with bitnodeRouteAuto the plan's pick is the next BitNode");
+});
+
+test("missing-API advice: one line per item for this BitNode run, none from an earlier run, none with the kill switch off", async () => {
+	const advice = (nodeReset) => JSON.stringify({ nodeReset, items: [{ text: "The Singularity API is not available: no work. Recommendation: get SF4." }] });
+	const lastNodeReset = NOW - 5 * HOUR; // statusRun's default
+	assert.match(await run({ files: { "data/api-advice.json": advice(lastNodeReset) } }), /Missing The Singularity API: get SF4\./);
+	assert.doesNotMatch(await run({ files: { "data/api-advice.json": advice(lastNodeReset - HOUR) } }), /^Missing /m, "advice from before this BitNode began says nothing about this one");
+	assert.doesNotMatch(await run({
+		files: { "data/api-advice.json": advice(lastNodeReset), "data/config.json": JSON.stringify({ missingApiAdvice: { enabled: false } }) },
+	}), /^Missing /m, "missingApiAdvice.enabled false silences it");
+});
+
+test("Daedalus invite needs come only from a reset plan checked this run", async () => {
+	const plan = (checkedAt) => JSON.stringify({ checkedAt, bitnode: { daedalusInvite: [{ type: "numAugmentations", numAugmentations: 30 }] } });
+	assert.match(await run({ files: { "data/aug-plan.json": plan(NOW - 60_000) } }), /Daedalus not joined: invite needs augs installed 0\/30/);
+	const stale = await run({ files: { "data/aug-plan.json": plan(NOW - 10 * HOUR) } });
+	assert.match(stale, /Daedalus not joined \(its invite needs aren't known yet/, "a plan from before the last install may name an older invite");
+});
+
+test("w0r1d_d43m0n's level comes from node-eta's verdict before the server exists, else from the BitNode table", async () => {
+	const fromVerdict = await run({ ports: { 36: { plan: { route: "hacking", time: NOW - 60_000, daemonLevel: 4321 } } } });
+	assert.match(fromVerdict, /w0r1d_d43m0n: hacking 120 \/ 4,321/);
+	const fromTable = await run({});
+	assert.match(fromTable, new RegExp(`w0r1d_d43m0n: hacking 120 / ${daemonLevelFor(1).toLocaleString("en-US")}`));
+});
+
+test("Bladeburner route: a stale state post reads as not running, and the on-hold note needs a combat verdict that says hold", async () => {
+	const progress = { time: NOW - 60_000, done: 3, total: 21, rank: 5000, finalRank: 400_000, next: { name: "Operation Typhoon", rank: 2500, chance: 0.4, high: 0.4 } };
+	const post = (extra) => ({ 36: { state: "running", stateTime: NOW - 1000, ...extra } });
+	const stale = await run({ ...bb, ports: { 36: { state: "running", stateTime: NOW - 20 * 60_000 } } });
+	assert.match(stale, /Bladeburner: not running yet/, "a state post older than 15 minutes is from a bb-manage.js that stopped");
+	const fresh = await run({ ...bb, ports: post({}) });
+	assert.match(fresh, /Bladeburner: state running, Black Op progress shows once bb-pass\.js has posted a reading/);
+	const hold = await run({ ...bb, ports: post({ progress, plan: { route: "combat", time: NOW - 60_000, hold: true } }) });
+	assert.match(hold, /on hold: the best chance is too low/);
+	const hackingHold = await run({ ...bb, ports: post({ progress, plan: { route: "hacking", time: NOW - 60_000, hold: true } }) });
+	assert.doesNotMatch(hackingHold, /on hold/, "a hold only matters while Bladeburner is the route");
+	const noHold = await run({ ...bb, ports: post({ progress, plan: { route: "combat", time: NOW - 60_000, hold: false } }) });
+	assert.doesNotMatch(noHold, /on hold/);
+});
+
+test("Go line: a levelled focus hands over to the first opponent in the order that is still climbing", async () => {
+	const levelled = { wins: Array(20).fill(true), bonus: 5, games: 20, peak: 10, gains: Array(20).fill(1), lastPlayed: 1 };
+	const text = await run({ files: { "data/go-bonus.json": JSON.stringify({ Netburners: levelled }) }, procs: [["go/go-bot.js", "home", ["--opponent", "Netburners", "--no-plan"]]] });
+	const next = DEFAULT_ROTATION.find((name) => name !== "Netburners");
+	assert.match(text, new RegExp(`now playing ${next}\\b`), "gains of 1 against a peak of 10 are under the 25% level-off");
+	assert.match(text, /Netburners 5 ?% \(levelled, 100% wins\)/);
+});
+
+test("city factions: no plan, the group this run joined, the next group with wants, or nothing left", async () => {
+	const city = (groups) => ({ 25: { time: NOW - 60_000, groups } });
+	const groups = [
+		{ factions: ["Sector-12", "Aevum"], needs: { "Sector-12": [], Aevum: [] } },
+		{ factions: ["Chongqing", "New Tokyo", "Ishima"], needs: { Chongqing: ["Neuregen Gene Modification"], "New Tokyo": [], Ishima: ["INFRARET Enhancement"] } },
+	];
+	assert.match(await run({}), /City factions: no plan posted/);
+	const next = await run({ ports: city(groups) });
+	assert.match(next, /City factions \(next group, plan 1m ago\): Chongqing: Neuregen Gene Modification \| Ishima: INFRARET Enhancement/,
+		"a group with nothing wanted is skipped, and only factions that still sell something are listed");
+	const locked = await run({ ports: city(groups), player: { factions: ["Sector-12"] } });
+	assert.match(locked, /City factions \(this run's group, plan 1m ago\): Sector-12 \+ Aevum, nothing left to buy/,
+		"joining a city faction locks its group out of the others, so that group is the one shown");
+	assert.match(await run({ ports: city([groups[0]]) }), /City factions: nothing left worth buying from any city/);
+});
+
+test("rep rate: with no usable own reading (faction not in the snapshot, or its rep fell) the reset plan's measured rate is kept", async () => {
+	const goals = { goals: { CyberSec: { rep: 1000, aug: "X", count: 1 } }, time: NOW };
+	const plan = { checkedAt: NOW - 600_000, time: NOW - 600_000, perSecond: { CyberSec: 2 } };
+	const go = (rep) => run({
+		player: { factions: ["CyberSec"] }, ports: { 23: goals },
+		files: { "data/aug-plan.json": JSON.stringify(plan), "data/status-rep.json": JSON.stringify({ time: NOW - 600_000, rep, perSecond: {} }) },
+		...withSingularity({ singularity: { getFactionRep: () => 400 } }),
+	});
+	// 600 missing at the plan's 2/s is 5 minutes
+	assert.match(await go({}), /ETA ~5m at 120\/min/, "no earlier reading for the faction means no own rate, not a NaN over the plan's");
+	assert.match(await go({ CyberSec: 900 }), /ETA ~5m at 120\/min/, "rep that fell (spent on a donation) gives no own rate, not a negative one over the plan's");
+});
+
+test("status reads each Go opponent's progress the same way go-bot.js decides it, at go-bot's default flags", () => {
+	const text = readFileSync("go/go-bot.js", "utf8");
+	const flag = (name) => Number(text.match(new RegExp(`\\["${name}", ([\\d.]+)\\]`))?.[1]);
+	const settings = { span: flag("span"), levelOff: flag("level-off"), minWinRate: flag("min-win-rate") };
+	assert.ok(Object.values(settings).every(Number.isFinite), "go-bot.js still has --span, --level-off and --min-win-rate");
+	const span = settings.span;
+	const entry = (games, winRate, gain, peak) => ({
+		wins: Array.from({ length: games }, (_, i) => i < Math.round(games * winRate)).reverse(), gains: Array(games).fill(gain), peak,
+	});
+	const cases = [
+		null, entry(span, 0, 0, 10), // too few games to judge: still climbing
+		entry(2 * span, 0, 5, 5), entry(2 * span, settings.minWinRate - 0.1, 5, 5), entry(2 * span, settings.minWinRate, 5, 5), // win rate around the floor
+		entry(2 * span, 1, 10 * settings.levelOff - 0.1, 10), entry(2 * span, 1, 10 * settings.levelOff, 10), entry(3 * span, 1, 10, 10), // gain around the level-off
+	];
+	const seen = new Set();
+	for (const sample of cases) {
+		const bot = progressOf(sample, settings);
+		seen.add(bot);
+		assert.equal(goProgress(sample), bot, `status and go-bot disagree on ${JSON.stringify(sample)}`);
+	}
+	assert.deepEqual([...seen].sort(), ["climbing", "levelled", "losing"], "the cases cover every verdict");
+});
+
+test("startup scripts: an entry whose until stage is reached no longer counts as stopped", async () => {
+	const stages = loadConfig(fakeNs()).startupStages;
+	const names = Object.keys(stages);
+	assert.ok(names.length >= 3, "needs a stage before, at and after the window");
+	// A startup.js with one script that runs from the first stage until the second
+	const startup = `const SCRIPTS = [\n\t{ stage: "${names[0]}", script: "tools/windowed.js", until: "${names[1]}" },\n];\n`;
+	assert.equal(parseStartupScripts(startup).length, 1, "the fixture parses as one entry");
+	const stopped = async (homeRam) => (await run({ homeRam, files: { "startup.js": startup } })).split("\n").find((line) => line.startsWith("Stopped:")) ?? "";
+	assert.match(await stopped(stages[names[0]]), /windowed/, `at ${names[0]} the entry is current`);
+	assert.doesNotMatch(await stopped(stages[names[1]]), /windowed/, `at ${names[1]}, its until, startup.js stops starting it`);
+	assert.doesNotMatch(await stopped(stages[names[2]]), /windowed/, `past its until it stays out`);
+	// The real startup.js does use until windows (go-bot changes opponent by stage), so the rule is live
+	assert.ok(parseStartupScripts(readFileSync("startup.js", "utf8")).some((entry) => entry.until && !entry.oneShot));
 });

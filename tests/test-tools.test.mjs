@@ -2,7 +2,7 @@
 // tests/support/mutate.mjs (the mutation check).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { splitTests, kindOf, compareTests } from "./support/changed-tests.mjs";
+import { splitTests, kindOf, compareTests, sameText } from "./support/changed-tests.mjs";
 import { mutationSites, applyMutation, sample } from "./support/mutate.mjs";
 
 const FILE = [
@@ -40,6 +40,15 @@ test("compareTests reports changed, removed, added and renamed tests, and fixtur
 	assert.deepEqual(compareTests(FILE, dropped).removed, ["regression: bug two"]);
 	const grown = `${FILE}\n\ntest("new", () => {\n});`;
 	assert.deepEqual(compareTests(FILE, grown), { changed: [], removed: [], added: ["new"], renamed: [], fixtures: false }, "blank lines aren't fixtures");
+});
+
+test("regression: a file checked out with CRLF line endings is the same as its LF copy in git, not every test removed", () => {
+	// .gitattributes stores LF, but an editor on Windows can write CRLF; git status shows no change, so neither may this
+	const crlf = FILE.replace(/\n/g, "\r\n");
+	assert.deepEqual(compareTests(FILE, crlf), { changed: [], removed: [], added: [], renamed: [], fixtures: false });
+	assert.deepEqual([...splitTests(crlf).tests.keys()], ["rule one", "regression: bug two"]);
+	assert.ok(sameText(FILE, crlf), "the whole-file check treats them as equal too");
+	assert.ok(!sameText(FILE, FILE.replace("f(1), 2", "f(1), 3")));
 });
 
 test("mutationSites flips conditions in code, not in comments or imports", () => {

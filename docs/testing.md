@@ -155,10 +155,20 @@ counted when respect let the next update recruit a replacement before the plan l
 branches live in `route-model.js`). What is left is mostly log wording, the rank-per-second pricing of a waiting Black Op and
 model inputs that only change the figures. No script bug turned up; the tests only pin behaviour.
 
-**Current state:** about 1,000 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
+**Weak spots (2026-12-01).** Mutation checks on a fixed sample of 60 flips per script, before and after: `tools/status.js`
+78 % to 100 % (the suggestion-only route, missing-API lines, Daedalus invite from a fresh plan, the daemon level, Bladeburner
+state age and hold, Go hand-over, city factions, the rep-rate merge, `until` windows; its `goProgress` is now checked against
+`go-bot.js`'s own `progressOf`), `go/choose-move.js` 47 % to 92 % (the board engine and playout policy, exported as `Game`
+and `playoutMove`; what is left is search internals that change strength, not legality), `bladeburner/node-eta.js` 57 % to
+68 % (seeding a young run from the last run, the per-BitNode route file; what is left changes figures inside the model).
+`utils/ram-reserve.js`, `utils/income.js` and `utils/spending.js` had no tests of their own and now catch every flip.
+No script bug turned up. The test tool `test:changed` had one: a test file checked out with CRLF line endings (which git
+does not count as a change) was reported with every test removed; it now compares with line endings normalised.
+
+**Current state:** about 1,060 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
 step, home-upgrade hold, Daedalus and Bladeburner settings, batcher thread math, landing order and prep with and without
-Formulas.exe, RAM pool, the batcher's main loop in a hacking simulator, startup.js stages and one-shots, gym and study
+Formulas.exe, RAM pool and RAM reservations, the income rate and spending policy, the batcher's main loop in a hacking simulator, startup.js stages and one-shots, gym and study
 choice, player-work's passes in a player simulator, income curve, augment filter, BitNode route,
 Go plan order and move search, the gang manager's per-pass decisions and its main loop in a gang simulator, the sleeve planner and the sleeve manager and shop in a sleeve world, the stock trader's sell and buy rules (cost-aware buying, cycle clock, rotation, cash held for other buyers), the Bladeburner
 state machine (with the wait for Stanek's Gift), route model, `bb-pass.js` and `node-eta.js` in a Bladeburner simulator, the Go bot's main loop in a Go simulator, the darknet's solvers (against a fake server that answers like the game: the reply to a wrong guess only in its log), migration and storm rule, the faction work type, the program order, the coding-contract solvers, `tools/status.js`, auto-destroy, auto-reset's loop, donate-rep, the buy-augs plan file, repo checks,
-and the two test tools. Tagged: 51 `regression:`, 55 `game:`, 9 `choice:`; the rest are rules. GitHub runs them and the type check on every push.
+and the two test tools. Tagged: 63 `regression:`, 67 `game:`, 10 `choice:`; the rest are rules. GitHub runs them and the type check on every push.

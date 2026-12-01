@@ -306,3 +306,50 @@ test("the Bladeburner rate is measured over the rank samples: not before 15 minu
 	await sim.etaRuns(eta, 1);
 	assert.match(report(sim), /measured \? rank\/h/);
 });
+
+test("a run with no income or exp rate yet is estimated from the last run's peak instead of left unmodelled; bladeburner.priorHistory false turns that off", async () => {
+	const past = JSON.stringify([{ stamp: "earlier", t: 0, mult: 1, income: 4e7, expRate: 250 }]);
+	const sim = world({ files: { "data/node-eta-history.json": past } });
+	sim.income = 0;
+	const text = await sim.etaRuns(eta, 1);
+	assert.match(text, /Income \$0\.00\/s this run is still unmeasured: using the last run's peak \$40\.00m\/s for the estimate/);
+	assert.match(text, /Hacking exp rate unmeasured: using the last run's 250\.0\/s for the estimate/);
+	assert.doesNotMatch(text, /Hacking: needs a measured exp rate and income/, "with the seed the hacking route is modelled");
+	const off = world({ files: { "data/node-eta-history.json": past }, config: { bladeburner: { priorHistory: false } } });
+	off.income = 0;
+	const plain = await off.etaRuns(eta, 1);
+	assert.doesNotMatch(plain, /using the last run's/);
+	assert.match(plain, /Hacking: needs a measured exp rate and income/);
+});
+
+test("in its first half hour a run still ramping up uses the last run's peak where it was higher, and its own figures otherwise", async () => {
+	const run = async (past, age) => {
+		const sim = world({ files: { "data/node-eta-history.json": JSON.stringify([{ stamp: "earlier", t: 0, mult: 1, ...past }]) } });
+		sim.resetAt = sim.now() - age;
+		return sim.etaRuns(eta, 4, MIN); // the simulator earns $50m/s and 300 exp/s; the rate is measured after two minutes
+	};
+	const higher = await run({ income: 8e7, expRate: 500 }, 5 * MIN);
+	assert.match(higher, /Income \$50\.00m\/s this run is still ramping up: using the last run's peak \$80\.00m\/s/);
+	assert.match(higher, /Hacking exp rate ramping up: using the last run's 500\.0\/s/);
+	const lower = await run({ income: 1e7, expRate: 100 }, 5 * MIN);
+	assert.doesNotMatch(lower, /using the last run's/, "this run already does better: its own figures stand");
+	const old = await run({ income: 8e7, expRate: 500 }, 4 * 3600_000);
+	assert.doesNotMatch(old, /using the last run's/, "past the first half hour the run's own measurement stands, even if lower");
+});
+
+test("the committed route is saved for this BitNode run only: written once, kept while it holds, and a file from an earlier BitNode is replaced", async () => {
+	const ROUTE = "data/node-eta-route.json";
+	const sim = world({ post: {} });
+	await sim.passes(play, 70);
+	await sim.etaRuns(eta, 4, 5 * MIN);
+	const committed = port(sim).plan.route;
+	assert.ok(committed === "hacking" || committed === "combat", "readings in: a route is committed");
+	assert.deepEqual(JSON.parse(sim.ns.read(ROUTE)), { node: sim.nodeResetAt, route: committed });
+	const writes = () => sim.ns.called("write").filter(([file]) => file === ROUTE).length;
+	const before = writes();
+	await sim.etaRuns(eta, 2, 5 * MIN);
+	assert.equal(writes(), before, "the same route in the same BitNode run is not written again");
+	sim.ns.write(ROUTE, JSON.stringify({ node: sim.nodeResetAt - 1, route: committed }), "w");
+	await sim.etaRuns(eta, 1, 5 * MIN);
+	assert.deepEqual(JSON.parse(sim.ns.read(ROUTE)), { node: sim.nodeResetAt, route: committed }, "a route from another BitNode run says nothing about this one");
+});

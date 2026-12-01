@@ -50,7 +50,7 @@ const SETTLE_MS = 3 * SECONDS_PER_CYCLE * 1000;
  * @typedef {{ corp: CorpInfo | null, offer: { funds: number, shares: number, round: number }, unlocks: Record<string, boolean>,
  *   upgrades: Record<string, number>, divisions: Record<string, DivisionInfo>, industries: Record<string, any>,
  *   materialSizes: Record<string, number>, constants: any, maxDivisions?: number, factionRep?: Record<string, number> | null,
- *   goals?: Record<string, { rep: number }> | null, factions?: string[],
+ *   goals?: Record<string, { rep: number }> | null, factions?: string[], shareSales?: { time: number, proceeds: number, ownedBefore: number, ownedAfter: number }[],
  *   mults?: { CorporationSoftcap?: number, CorporationValuation?: number } }} Snapshot
  */
 
@@ -1210,7 +1210,19 @@ function shares(ctx) {
 	out.shares = shareCash(snap, now);
 	if (!out.shares) return;
 	const { cash, owned, cooldownSeconds } = out.shares;
-	out.lines.push(`shares: you own ${fmtPercent(owned)}, ${cooldownSeconds > 0 ? `can sell again in ${fmtMinutes(cooldownSeconds)}` : `${money(cash)} if sold now; the next install sells what its augments need`}`);
+	out.lines.push(`shares: you own ${fmtPercent(owned)}, ${cooldownSeconds > 0 ? `can sell again in ${fmtMinutes(cooldownSeconds)}` : `${money(cash)} if sold now; the next install sells what its augments need`}${lastSaleNote(snap.shareSales, now)}`);
+}
+
+/**
+ * ", last sale 90 min ago: 6.7% to 0.9% for $120.00b" from the sales sell-shares.js recorded, so a fall in the owned share
+ * is explained (the corporation never issues new shares; only sales and investment rounds lower it). "" when none.
+ * @param {{ time: number, proceeds: number, ownedBefore: number, ownedAfter: number }[] | undefined} sales
+ */
+export function lastSaleNote(sales, now = Date.now()) {
+	const sale = Array.isArray(sales) ? sales[sales.length - 1] : null;
+	if (!sale || !(sale.time > 0)) return "";
+	const ago = Math.max(0, now - sale.time) / 1000;
+	return `, last sale ${fmtMinutes(ago)} ago: ${fmtPercent(sale.ownedBefore)} to ${fmtPercent(sale.ownedAfter)} for ${money(sale.proceeds)}`;
 }
 
 /**

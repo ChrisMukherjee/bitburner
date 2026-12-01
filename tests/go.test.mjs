@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { fakeNs } from "./support/fake-ns.mjs";
 import { loadConfig } from "/utils/config.js";
 import { planSignals, goOrder, DEFAULT_ROTATION } from "/go/go-plan.js";
-import { chooseMove, play, toGrid, toBoard } from "/go/choose-move.js";
+import { chooseMove, play, toGrid, toBoard, Game, playoutMove } from "/go/choose-move.js";
 
 const config = loadConfig(fakeNs());
 const fresh = () => Date.now() - 60_000;
@@ -125,4 +125,138 @@ test("chooseMove honours the superko history: it will not recreate an earlier bo
 	const after = ["X#X", "#X#", "X#X"];
 	const move = await chooseMove(board, "X", [after], false, null, opts);
 	assert.equal(move.type, "pass");
+});
+
+// --- The board engine inside choose-move.js (Game) and the playout policy. The search is only as good as these rules.
+const BLACK = 1, WHITE = 2;
+const at = (g, x, y) => x * g.n + y;
+const score = (board, komi) => { const g = new Game(board, komi); return g.margin(g.cells); };
+
+test("game: the score is stones plus empty regions that touch one colour only, with komi for white", () => {
+	const komi = 5.5;
+	assert.equal(score(["X.O", "X.O", "X.O"], komi), 3 - (3 + komi), "the middle column touches both colours: nobody's");
+	assert.equal(score(["X..", "X..", "X.."], komi), 3 + 6 - komi, "the right two columns touch only black");
+	assert.equal(score(["..O", "..O", "..O"], komi), -(3 + 6 + komi), "mirrored, the region is white's");
+	assert.equal(score(["X#.", "X#O", "X#O"], komi), 3 - (2 + 1 + komi), "offline nodes are neither stones nor territory; (0,2) touches only white");
+	assert.equal(score(["X#.", "##.", "..."], 0), 1, "a region that touches no stone belongs to nobody");
+});
+
+test("an empty region covering almost the whole board is nobody's (as the game scores it)", () => {
+	assert.equal(score(["X..", "...", "..."], 0), 1, "eight empty points out of nine: not black's territory");
+	assert.equal(score(["XX.", "...", "..."], 0), 2, "seven of nine is still past the size - 3 cut-off");
+	assert.equal(score(["XXX", "...", "..."], 0), 3 + 6, "six of nine counts");
+});
+
+test("game: a move is legal on an empty point unless it is suicide; suicide that captures is legal", () => {
+	// White (0,1) has one liberty, (0,0); white (1,0) still has (2,0)
+	let g = new Game([".OX", "OX.", "..."], 0);
+	assert.ok(g.isLegal(g.cells, at(g, 0, 0), BLACK), "black fills white's last liberty and captures");
+	assert.ok(g.isLegal(g.cells, at(g, 0, 0), WHITE), "white joins its group, which keeps a liberty");
+	assert.ok(!g.isLegal(g.cells, at(g, 1, 1), WHITE), "occupied");
+	const cells = g.cells.slice();
+	assert.ok(g.play(cells, at(g, 0, 0), BLACK));
+	assert.equal(cells[at(g, 0, 1)], 0, "the captured stone is removed");
+	const quiet = g.cells.slice();
+	assert.ok(g.play(quiet, at(g, 2, 2), WHITE), "a plain move with liberties is played");
+	assert.equal(quiet[at(g, 2, 2)], WHITE);
+	// Black's two stones share one liberty, (0,0); filling it captures nothing
+	g = new Game([".XO", "XO.", "O.."], 0);
+	assert.ok(!g.isLegal(g.cells, at(g, 0, 0), BLACK), "black filling its own last liberty is suicide");
+	assert.ok(g.isLegal(g.cells, at(g, 0, 0), WHITE), "white there captures both black stones");
+	const before = g.cells.slice();
+	assert.equal(g.play(before, at(g, 0, 0), BLACK), false);
+	assert.deepEqual(before, g.cells, "a refused move leaves the board unchanged");
+	// A point surrounded by the other colour, which has liberties elsewhere, is suicide
+	g = new Game([".X.", "X..", "..."], 0);
+	assert.ok(!g.isLegal(g.cells, at(g, 0, 0), WHITE));
+	assert.ok(g.isLegal(g.cells, at(g, 0, 0), BLACK));
+});
+
+test("liberties are counted once per point across the whole group, and stop at max", () => {
+	const g = new Game([".....", ".XX..", ".....", ".....", "....."], 0);
+	assert.equal(g.liberties(g.cells, at(g, 1, 1)).length, 6, "a two-stone group in the open has six liberties");
+	assert.equal(g.liberties(g.cells, at(g, 1, 1), 2).length, 2);
+	assert.equal(g.groupSize(g.cells, at(g, 1, 2)), 2);
+	const chain = new Game(["XXX", "..X", "XXX"], 0);
+	assert.equal(chain.groupSize(chain.cells, at(chain, 0, 0)), 7, "a group is everything connected, around corners");
+	assert.equal(chain.groupSize(chain.cells, at(chain, 2, 0)), 7);
+});
+
+test("neighbours and diagonals stop at the edge and skip offline nodes", () => {
+	const g = new Game(["...", ".#.", "..."], 0);
+	assert.equal(g.nbs[at(g, 0, 0)].length, 2, "corner");
+	assert.equal(g.diags[at(g, 0, 0)].length, 0, "the corner's only diagonal is offline");
+	assert.equal(g.nbs[at(g, 0, 1)].length, 2, "edge point next to the offline centre");
+	assert.equal(g.diags[at(g, 0, 1)].length, 2);
+	const open = new Game([".....", ".....", ".....", ".....", "....."], 0);
+	assert.deepEqual([open.diags[at(open, 0, 0)].length, open.diags[at(open, 0, 2)].length, open.diags[at(open, 2, 2)].length], [1, 2, 4]);
+	assert.deepEqual([open.nbs[at(open, 4, 4)].length, open.nbs[at(open, 4, 2)].length, open.nbs[at(open, 2, 2)].length], [2, 3, 4]);
+});
+
+test("an eye: every neighbour ours, and at most one enemy diagonal in the middle, none on the edge", () => {
+	let g = new Game(["XXX", "X.X", "XXX"], 0);
+	assert.ok(g.isOwnEye(g.cells, at(g, 1, 1), BLACK));
+	assert.ok(!g.isOwnEye(g.cells, at(g, 1, 1), WHITE), "not white's");
+	g = new Game(["OXX", "X.X", "XXX"], 0);
+	assert.ok(g.isOwnEye(g.cells, at(g, 1, 1), BLACK), "one enemy diagonal in the middle is still an eye");
+	g = new Game(["OXO", "X.X", "XXX"], 0);
+	assert.ok(!g.isOwnEye(g.cells, at(g, 1, 1), BLACK), "two make it a false eye");
+	g = new Game(["X.X", "XXX", "..."], 0);
+	assert.ok(g.isOwnEye(g.cells, at(g, 0, 1), BLACK), "edge eye with both diagonals ours");
+	g = new Game(["X.X", "OXX", "..."], 0);
+	assert.ok(!g.isOwnEye(g.cells, at(g, 0, 1), BLACK), "on the edge one enemy diagonal is enough to make it false");
+	g = new Game(["X..", "XXX", "..."], 0);
+	assert.ok(!g.isOwnEye(g.cells, at(g, 0, 1), BLACK), "an empty neighbour: not an eye");
+	g = new Game(["#XX", "X.X", "XXO"], 0);
+	assert.ok(!g.isOwnEye(g.cells, at(g, 1, 1), BLACK), "an offline diagonal makes the point an edge one: one enemy diagonal is then enough");
+});
+
+test("self-atari: a move that leaves its group one liberty and captures nothing; single-stone throw-ins pass with minSize 2", () => {
+	let g = new Game([".O.", "...", "..."], 0);
+	assert.ok(g.isSelfAtari(g.cells, at(g, 0, 0), BLACK), "one stone, one liberty left");
+	assert.ok(!g.isSelfAtari(g.cells, at(g, 0, 0), BLACK, 2), "a throw-in of one stone is allowed with minSize 2");
+	g = new Game(["XO.", ".O.", "..."], 0);
+	assert.ok(g.isSelfAtari(g.cells, at(g, 1, 0), BLACK, 2), "two stones, one liberty: too big to throw in");
+	g = new Game(["X..", "OX.", "..."], 0);
+	assert.ok(!g.isSelfAtari(g.cells, at(g, 2, 0), BLACK), "black (2,0) captures white (1,0), so it is never self-atari");
+	assert.deepEqual(g.cells, new Game(["X..", "OX.", "..."], 0).cells, "the check leaves the board as it was");
+});
+
+/** playoutMove with Math.random pinned to 0, so the random fallback picks the first sensible empty point. */
+function policy(board, color, last) {
+	const g = new Game(board, 0);
+	const real = Math.random;
+	Math.random = () => 0;
+	try {
+		return playoutMove(g.cells, g, color, last === null ? -1 : at(g, last[0], last[1]), new Int32Array(g.size));
+	} finally {
+		Math.random = real;
+	}
+}
+
+test("playouts capture a last move left in atari, and leave one with two liberties to chance", () => {
+	const g = new Game(Array(5).fill("....."), 0);
+	assert.equal(policy([".....", "..X..", ".XO..", "..X..", "....."], BLACK, [2, 2]), at(g, 2, 3), "white's stone has only (2,3) left");
+	assert.equal(policy([".....", "..X..", ".XO..", ".....", "....."], BLACK, [2, 2]), 0,
+		"two liberties: no forced capture, the random pick (pinned to the first point)");
+});
+
+test("playouts rescue a group the last move put in atari, unless the rescue is itself self-atari", () => {
+	const g = new Game(Array(5).fill("....."), 0);
+	assert.equal(policy([".....", "..O..", ".OXO.", ".....", "....."], BLACK, [2, 3]), at(g, 3, 2), "black extends to its last liberty and gets three");
+	const trap = [".....", "..O..", ".OXO.", ".O.O.", "....."];
+	assert.equal(policy(trap, BLACK, [2, 3]), 0, "extending to (3,2) would leave one liberty: not a rescue, so the random pick");
+});
+
+test("the random playout move skips stones, own eyes and illegal points, and passes when nothing is left", () => {
+	assert.equal(policy(["XO.", "...", "..."], BLACK, null), 2, "the first empty point, not a stone");
+	// Black has two eyes, (1,1) and (2,2): black won't fill them, and white can't play either (black keeps the other liberty)
+	assert.equal(policy(["XXX", "X.X", "XX."], BLACK, null), -1, "only own eyes left: pass");
+	assert.equal(policy(["XXX", "X.X", "XX."], WHITE, null), -1, "only suicide points left: pass");
+	assert.equal(policy(["XXX", "X.X", "XXX"], WHITE, null), 4, "the last liberty of a surrounded group is a capture, not a suicide");
+});
+
+test("the search stops at maxPlayouts when time allows more", async () => {
+	const move = await chooseMove([".....", ".....", ".....", ".....", "....."], "X", [], false, null, { timeMs: 60_000, maxPlayouts: 50, komi: 0 });
+	assert.equal(move.playouts, 50);
 });

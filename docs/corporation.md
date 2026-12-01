@@ -104,7 +104,9 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   ([`../utils/corp-shares.js`](../utils/corp-shares.js)), and when it resets, auto-reset sells only what the batch costs
   beyond cash and stocks ([`../corp/workers/sell-shares.js`](../corp/workers/sell-shares.js), the fewest shares that raise
   it). Shares survive installs but are worth nothing once the BitNode ends, so they are cash for augments; selling only the
-  shortfall keeps the rest growing with the valuation.
+  shortfall keeps the rest growing with the valuation. The owned share therefore falls only by investment rounds and these
+  sales (the corporation never issues shares, so the total stays put); each sale is recorded in `data/corp-share-sales.json`
+  (last 10) and the status line adds "last sale 90 min ago: 6.7% to 0.9% for $120.00b", so a drop in "you own" is explained.
 - **Bribes**: once the valuation passes the game's $100t threshold, `bribes.cashShare` of what is left goes to the reputation
   the augmentation plan still needs (port 23 goals), for factions the player has joined. Reading a faction's reputation needs
   the Singularity API at 1x or 4x RAM; without it nothing is bribed.

@@ -160,7 +160,7 @@ function retryDue(entry, settings) {
 }
 
 // "climbing" while still worth playing, "levelled" once gains dropped off, "losing" if we rarely win.
-function progressOf(entry, settings) {
+export function progressOf(entry, settings) {
 	if (!entry || entry.gains.length < settings.span * 2) return "climbing";
 	const results = entry.wins.slice(-settings.span);
 	if (results.filter(Boolean).length / results.length < settings.minWinRate) return "losing";

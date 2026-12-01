@@ -12,11 +12,19 @@ import { join } from "node:path";
 const ref = process.argv[2] ?? "HEAD";
 const dir = "tests";
 
+/** LF line endings: .gitattributes stores LF, but a Windows editor may write CRLF, which git does not count as a change. */
+const lf = (text) => text.replace(/\r\n/g, "\n");
+
+/** True when two versions of a file differ only in line endings (or not at all). */
+export function sameText(first, second) {
+	return lf(first) === lf(second);
+}
+
 /** Splits a test file into top-level tests (`test(` ... `});` at column 0) and the code outside them. */
 export function splitTests(text) {
 	const tests = new Map();
 	const outside = [];
-	const lines = text.split("\n");
+	const lines = lf(text).split("\n");
 	for (let i = 0; i < lines.length; i++) {
 		const start = lines[i].match(/^test\(\s*(["'`])(.*?)\1/);
 		if (!start) { outside.push(lines[i]); continue; }
@@ -70,7 +78,7 @@ function main() {
 	for (const file of [...new Set([...files, ...tracked])].sort()) {
 		const oldText = gitShow(`${dir}/${file}`) ?? "";
 		const newText = existsSync(join(dir, file)) ? readFileSync(join(dir, file), "utf8") : "";
-		if (oldText === newText) continue;
+		if (sameText(oldText, newText)) continue;
 		const diff = compareTests(oldText, newText);
 		const edits = diff.changed.length + diff.removed.length + diff.renamed.length;
 		if (edits === 0 && !diff.fixtures && diff.added.length === 0) continue;

@@ -199,7 +199,7 @@ function playout(cells, g, toMove, passes, played) {
 	return g.margin(cells);
 }
 
-function playoutMove(cells, g, color, last, empties) {
+export function playoutMove(cells, g, color, last, empties) {
 	const opp = 3 - color;
 	// 1. Tactics around the last move: capture a group it left in atari, or rescue our own.
 	if (last >= 0) {
@@ -236,7 +236,7 @@ function playoutMove(cells, g, color, last, empties) {
 }
 
 // Board helpers on a flat Int8Array: index = x * n + y, 0 empty, 1 black, 2 white, 3 offline.
-class Game {
+export class Game {
 	constructor(board, komi) {
 		this.n = board.length;
 		this.size = this.n * this.n;

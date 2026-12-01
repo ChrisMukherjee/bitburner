@@ -200,6 +200,7 @@ export function bladeburnerSim({
 	sim.hackExp = route?.exp ?? 0;       // hacking exp (advances by expRate per second)
 	sim.expRate = route?.expRate ?? 0;
 	sim.resetAt = START - 4 * 3600_000; // getResetInfo().lastAugReset
+	sim.nodeResetAt = START - 24 * 3600_000; // getResetInfo().lastNodeReset (the BitNode run began)
 	sim.getNextBlackOpName = () => blackOps[sim.blackOpsDone]?.[0];
 
 	const ns = fakeNs({
@@ -294,7 +295,7 @@ function routeMembers(sim, route) {
 	sim.etaFiles = [];
 	return {
 		getHostname: () => hostname,
-		getResetInfo: () => ({ currentNode: node, ownedSF, lastAugReset: sim.resetAt, bitNodeOptions: {} }),
+		getResetInfo: () => ({ currentNode: node, ownedSF, lastAugReset: sim.resetAt, lastNodeReset: sim.nodeResetAt, bitNodeOptions: {} }),
 		getPlayer: () => ({ hp: { current: 100, max: 100 }, money: 1e9, skills: skills(), exp: { hacking: sim.hackExp }, mults, factions: [...factions] }),
 		getServer: (name) => { if (server && name === "w0r1d_d43m0n") return server; throw new Error(`no server ${name}`); },
 		getFavorToDonate: () => 150,

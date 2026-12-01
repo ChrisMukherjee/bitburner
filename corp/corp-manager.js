@@ -152,6 +152,7 @@ export async function pass(ns, config, memory, data, divisionNames, info, known 
 		maxDivisions: Math.floor(20 * mults.get("CorporationDivisions")),
 		mults: { CorporationSoftcap: mults.get("CorporationSoftcap"), CorporationValuation: mults.get("CorporationValuation") },
 		factionRep: details.factionRep ?? null, goals, factions: ns.getPlayer().factions,
+		shareSales: readSales(ns),
 	};
 
 	// Plan and act.
@@ -190,6 +191,16 @@ function repCalls(ns, settings, snap, info) {
 	const goals = readGoals(ns);
 	if (!goals) return [];
 	return Object.keys(goals).map((faction) => ["singularity.getFactionRep", faction]);
+}
+
+/** The sales corp/workers/sell-shares.js recorded (oldest first), for the status line; [] when there are none. */
+function readSales(ns) {
+	try {
+		const sales = JSON.parse(String(ns.read("data/corp-share-sales.json")) || "[]");
+		return Array.isArray(sales) ? sales : [];
+	} catch {
+		return [];
+	}
 }
 
 function readGoals(ns) {
