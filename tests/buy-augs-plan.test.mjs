@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeNs } from "./support/fake-ns.mjs";
-import { main } from "/singularity/buy-augs.js";
+import { main, shareSaleFor } from "/singularity/buy-augs.js";
 
 const NOW = 1_700_000_000_000;
 const HOUR = 3600_000;
@@ -178,6 +178,29 @@ test("stocks count toward what is affordable only while the trader's summary is 
 	const old = await plan({ cash: 1e6, factions, augs, ports: summary(NOW - 6 * 60_000) });
 	assert.deepEqual(old.plan().affordable, [], "a summary over 5 minutes old is not trusted");
 	assert.equal(old.plan().stocks, 0);
+});
+
+test("corporation shares count as cash, and the plan names the share sale: the batch's cost beyond cash and stocks, plus 1%", async () => {
+	const factions = { CyberSec: { rep: 5000, augs: ["Pricey"] } };
+	const augs = { Pricey: hackAug(5e8, 100) };
+	const ports = (time) => ({ 26: { time: NOW, value: 1e8 }, 48: { lines: [], shares: { time, cash: 1e9 } } });
+	const fresh = await plan({ cash: 1e6, factions, augs, ports: ports(NOW - 60_000) });
+	const written = fresh.plan();
+	assert.deepEqual(written.affordable, ["Pricey"], "the shares make it affordable");
+	assert.equal(written.shares, 1e9);
+	const spent = written.decision.curve[0].spent;
+	assert.ok(spent >= written.cost, "the batch's spend includes the augments");
+	assert.ok(Math.abs(written.shareSale - (spent - 1e6 - 1e8) * 1.01) < 1, `only the shortfall beyond cash and stocks is sold (${written.shareSale})`);
+	const old = await plan({ cash: 1e6, factions, augs, ports: ports(NOW - 6 * 60_000) });
+	assert.deepEqual(old.plan().affordable, [], "a posting over 5 minutes old is not trusted");
+	assert.equal(old.plan().shareSale, 0);
+});
+
+test("shareSaleFor: nothing when cash covers the batch, the shortfall plus 1% otherwise, never more than the shares raise", () => {
+	assert.equal(shareSaleFor(5e8, 1e9, 1e12), 0, "cash covers it");
+	assert.ok(Math.abs(shareSaleFor(3e9, 1e9, 1e12) - 2e9 * 1.01) < 1e-3, "the shortfall, 1% over for the price steps");
+	assert.equal(shareSaleFor(3e9, 1e9, 1.5e9), 1.5e9, "at most what the shares raise");
+	assert.equal(shareSaleFor(3e9, 1e9, 0), 0, "no shares");
 });
 
 test("Daedalus push: when only the installed-augment count blocks the invite, the plan names the cheapest fill", async () => {

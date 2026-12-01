@@ -3,6 +3,7 @@ import { readIncomeRate } from "/utils/income.js";
 import { loadConfig } from "/utils/config.js";
 import { postIncomeMix } from "/utils/income-mix.js";
 import { wantedBoosts, augValue } from "/utils/aug-filter.js";
+import { readShareCash } from "/utils/corp-shares.js";
 import { recordIncomeSample, buildIncomeModel, earnedOver, timeToEarn, incomeMultAt } from "/utils/income-curve.js";
 import { homeUpgradeBeatsNeuroFlux } from "/singularity/ready.js";
 import { BASE_PRICE_STEP, augPriceStep } from "/utils/aug-price.js";
@@ -138,6 +139,8 @@ export async function main(ns) {
 		.map((aug) => ({ aug, price: ns.singularity.getAugmentationPrice(aug), value: values.get(aug) ?? 0 }))
 		.sort((first, second) => Number(routeKeys.has(second.aug)) - Number(routeKeys.has(first.aug)) || second.price - first.price);
 	const stocks = stockValue(ns);
+	// Corporation shares (utils/corp-shares.js): what selling them would raise; auto-reset.js sells what the batch needs.
+	const shares = readShareCash(ns);
 
 	const installed = new Set(ns.singularity.getOwnedAugmentations(false));
 	const queued = [...owned].filter((aug) => !installed.has(aug));
@@ -166,7 +169,7 @@ export async function main(ns) {
 		}
 	}
 	const upcoming = [...closest.values()];
-	const fitNow = whatFits(plan, cash() + stocks);
+	const fitNow = whatFits(plan, cash() + stocks + shares);
 
 	// Daedalus push: when the invite only lacks installed augments, the cheapest ones, useful or not.
 	const push = daedalusPush(ns, factions, installed, queued);
@@ -224,7 +227,7 @@ export async function main(ns) {
 	if (blackOps) blackOps.statsOf = statsOf;
 
 	const decision = homeBeforeNeuroFlux(decideReset({
-		queued, plan, upcoming, cash: cash() + stocks, homeCash: cash(), income, incomeModel, sinceInstallMs,
+		queued, plan, upcoming, cash: cash() + stocks + shares, homeCash: cash(), income, incomeModel, sinceInstallMs,
 		neuroflux, favors, daedalus, push, endgame, blackOps, ratesMeasured: Object.keys(rates.perSecond).length > 0, graft,
 	}), homeUpgradeBeatsNeuroFlux(ns, cash() + stocks));
 	// A push reset buys the fill list (cheapest augments) instead of the usual plan.
@@ -232,12 +235,15 @@ export async function main(ns) {
 
 	// When the advice first said RESET this run (null while it says wait), so auto-reset.js
 	// announces a reset once per stretch of RESET advice, even when it is restarted.
+	// The share sale auto-reset.js makes before buying: what the batch the rule valued now (augments and NeuroFlux) costs beyond
+	// cash and stocks, plus 1% for the share price's steps, at most what the shares raise.
+	const shareSale = pushing ? 0 : shareSaleFor(decision.curve[0]?.spent ?? 0, cash() + stocks, shares);
 	const resetSince = !decision.reset ? null
 		: sameRun && previous?.resetSince ? previous.resetSince : Date.now();
 
 	ns.write(PLAN_FILE, JSON.stringify({
 		time: rates.snapshotTime, rep: rates.snapshot, perSecond: rates.perSecond, checkedAt: Date.now(),
-		queued, affordable: fitNow.augs, cost: fitNow.cost, stocks, decision, priceStep: PRICE_MULT,
+		queued, affordable: fitNow.augs, cost: fitNow.cost, stocks, shares, shareSale, decision, priceStep: PRICE_MULT,
 		// Useful augments whose faction rep is still short (for singularity/donate-rep.js, augments.donations).
 		unlockable: upcoming.map((entry) => ({ aug: entry.aug, faction: entry.faction, repNeeded: entry.repNeeded, missing: entry.missing, price: entry.price, value: entry.value })), resetSince, daedalusSeenAt, bitnode: bitnodeGoal(ns, factions),
 		incomeHistory, incomeModel, hackExp,
@@ -256,7 +262,7 @@ export async function main(ns) {
 			ns.tprint(`Daedalus push: the invite only lacks installed augments (${push.installed} + ${queued.length} bought of ${push.need}). ` +
 				`Cheapest ${push.fill.length} affordable now: ${push.fill.join(", ") || "none"}.`);
 		}
-		showAdvice(ns, plan, cash(), stocks, sellers, boosts, skipped, upcoming, queued, fitNow, decision, rates, income, incomeModel);
+		showAdvice(ns, plan, cash(), stocks, shares, shareSale, sellers, boosts, skipped, upcoming, queued, fitNow, decision, rates, income, incomeModel);
 	}
 	if (flags.dry || flags.plan) return;
 
@@ -302,7 +308,7 @@ export function decideReset(context) {
 	// better moment a bit further on would otherwise postpone the reset for ever.
 	const maxWaitMs = (RESET_RULE.maxWaitMinutes ?? Infinity) * 60_000;
 	const later = points.slice(1).filter((point) => point.waitMs <= maxWaitMs).reduce((top, point) => (!top || point.rate > top.rate ? point : top), null);
-	const curve = points.map((point) => ({ inMinutes: Math.round(point.waitMs / 60_000), value: round(point.value), rate: round(point.rate), augs: point.augs.length, neuroflux: point.neuroflux }));
+	const curve = points.map((point) => ({ inMinutes: Math.round(point.waitMs / 60_000), value: round(point.value), rate: round(point.rate), augs: point.augs.length, neuroflux: point.neuroflux, spent: point.spent }));
 	const result = (reset, reason, pushReset = false) => ({
 		reset, reason, push: pushReset, value: round(now.value), rate: round(now.rate), curve,
 		best: later ? { inMinutes: Math.round(later.waitMs / 60_000), value: round(later.value), rate: round(later.rate), cost: Math.round(later.cost) } : null,
@@ -517,7 +523,7 @@ export function blackOpHoldRule(blackOps, ready, neurofluxLevels, eta) {
  * the income curve (utils/income-curve.js; flat when it has nothing to go on),
  * locked augments unlock at their rep ETA, bought most expensive first like a real run,
  * then NeuroFlux with what's left, plus the favor the run's rep turns into.
- * Returns { value, augs, neuroflux, cost } (cost: the augments', NeuroFlux not included).
+ * Returns { value, augs, neuroflux, cost, spent } (cost: the augments', NeuroFlux not included; spent: both).
  */
 export function valueAt({ queued, plan, upcoming, cash, income, incomeModel, neuroflux, favors }, waitMs) {
 	const waitS = waitMs / 1000;
@@ -533,6 +539,7 @@ export function valueAt({ queued, plan, upcoming, cash, income, incomeModel, neu
 	// skipping it once the forecast cash passes the next home upgrade's price made every later moment look
 	// worse than now, so the rule reset early for a level or two of NeuroFlux (docs/aug-reset.md).
 	let levels = 0;
+	let spent = fit.cost;
 	if (neuroflux) {
 		let left = cashThen - fit.cost;
 		let price = neuroflux.price * fit.mult;
@@ -540,6 +547,7 @@ export function valueAt({ queued, plan, upcoming, cash, income, incomeModel, neu
 		const rep = neuroflux.rep + neuroflux.rate * waitS;
 		while (levels < 200 && price <= left && repReq <= rep) {
 			left -= price;
+			spent += price;
 			price *= NEUROFLUX_LEVEL_MULT * PRICE_MULT;
 			repReq *= NEUROFLUX_LEVEL_MULT;
 			levels++;
@@ -553,7 +561,7 @@ export function valueAt({ queued, plan, upcoming, cash, income, incomeModel, neu
 		const after = repToFavor(favorToRep(entry.favor) + entry.rep + entry.rate * waitS);
 		value += entry.repShare * repWeight * Math.log((100 + after) / (100 + entry.favor));
 	}
-	return { value, augs: fit.augs, neuroflux: levels, cost: fit.cost };
+	return { value, augs: fit.augs, neuroflux: levels, cost: fit.cost, spent };
 }
 
 /**
@@ -685,6 +693,16 @@ export function whatFits(plan, cash) {
 	return { augs, cost, mult };
 }
 
+/**
+ * The corporation share sale a reset makes before buying: what the batch costs (`spent`: augments and NeuroFlux) beyond
+ * `cash` (home and stocks), plus 1% for the price steps the sale estimate can be off by, at most `shares` (what selling all
+ * of them raises); 0 when cash covers it. Pure.
+ */
+export function shareSaleFor(spent, cash, shares) {
+	const short = spent - cash;
+	return short > 0 && shares > 0 ? Math.min(shares, short * 1.01) : 0;
+}
+
 /** What stock-trader.js last said its positions are worth (0 if it isn't running). */
 function stockValue(ns) {
 	try {
@@ -731,15 +749,15 @@ export function repRates(ns, previous, rep, grafting = false) {
 }
 
 /** The --dry report: the augments in buy order, then the reset decision and why. */
-function showAdvice(ns, plan, cash, stocks, sellers, boosts, skipped, upcoming, queued, fit, decision, rates, income, incomeModel) {
+function showAdvice(ns, plan, cash, stocks, shares, shareSale, sellers, boosts, skipped, upcoming, queued, fit, decision, rates, income, incomeModel) {
 	const money = (amount) => "$" + ns.format.number(amount);
 	const { source } = readIncomeRate(ns);
-	const available = cash + stocks;
+	const available = cash + stocks + shares;
 	const timeFor = (amount) => (amount <= 0 ? "now" : income > 0 ? ns.format.time(timeToEarn(income, incomeModel, amount) * 1000) : "never (no income)");
 	const sinceInstallMs = Date.now() - ns.getResetInfo().lastAugReset;
 
 	ns.tprint(`${plan.length} useful augment(s) unlocked, ${queued.length} bought but not installed. Cash ${money(cash)}` +
-		`${stocks > 0 ? ` + ${money(stocks)} in stocks` : ""}, income ${money(income)}/s (${source}). Run is ${ns.format.time(sinceInstallMs)} old.`);
+		`${stocks > 0 ? ` + ${money(stocks)} in stocks` : ""}${shares > 0 ? ` + ${money(shares)} in corporation shares` : ""}, income ${money(income)}/s (${source}). Run is ${ns.format.time(sinceInstallMs)} old.`);
 	ns.tprint(incomeModel.growth > 0
 		? `Income curve: growing ${((Math.exp(incomeModel.growth) - 1) * 100).toFixed(0)}%/h (${incomeModel.source}, ${incomeModel.samples} samples), ` +
 			`forecast ${money(income * incomeMultAt(incomeModel, 1))}/s in 1h, ${money(income * incomeMultAt(incomeModel, RESET_RULE.horizonHours))}/s in ${RESET_RULE.horizonHours}h.`
@@ -781,7 +799,8 @@ function showAdvice(ns, plan, cash, stocks, sellers, boosts, skipped, upcoming, 
 	ns.tprint("");
 	if (decision.reset) {
 		ns.tprint(`RESET NOW: ${decision.reason}`);
-		ns.tprint("  Sell stocks, run buy-augs, then install-augs (auto-reset does all three by itself when not in --dry).");
+		if (shareSale > 0) ns.tprint(`  Sell corporation shares for ${money(shareSale)}: run /corp/workers/sell-shares.js ${Math.ceil(shareSale)}`);
+		ns.tprint("  Sell stocks, run buy-augs, then install-augs (auto-reset does all of it by itself when not in --dry).");
 	} else {
 		ns.tprint(`WAIT: ${decision.reason}`);
 		ns.tprint("  Don't buy yet either: prices only go up, and nothing works until it's installed.");

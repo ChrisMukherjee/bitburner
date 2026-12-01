@@ -4,7 +4,7 @@ Bitburner automation scripts. See [README.md](README.md) for setup, aliases and 
 
 ## API
 
-- Always use the **Bitburner v3.0.0** Netscript API. [`NetscriptDefinitions.d.ts`](NetscriptDefinitions.d.ts) (refreshed from the game on connect) is the reference.
+- Always use the **Bitburner v3.0.0** Netscript API (v3.0.2 is the latest checked; keep working on v3.0.0/3.0.1 when a later release renames or reshapes a call: feature-detect it, read new fields as optional). [`NetscriptDefinitions.d.ts`](NetscriptDefinitions.d.ts) (refreshed from the game on connect) is the reference.
 
 ## Versioning old scripts
 

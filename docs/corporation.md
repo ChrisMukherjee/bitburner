@@ -97,6 +97,14 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   dollar paid worth less, so the rule pays out a fixed amount a cycle at most; with no tribute it is all or nothing on the
   owned share against the kept value. A lower rate is issued at once; a higher one once it is `minChange` above the current
   one. Shady Accounting and Government Partnership (less tribute) from the budget. The status line shows both values.
+- **Shares** (`corp.shareSales`, default on): once public, each pass works out what selling all but one of the player's
+  shares would raise now (`shareCash`: the game's `calculateShareSale`, the price stepping 0.5% towards
+  `valuation x (0.5 + sqrt(owned)) / shares` every million shares; 0 during the 1-hour cooldown) and posts it with the
+  summary on port 48. The augment planner counts it as cash like stocks
+  ([`../utils/corp-shares.js`](../utils/corp-shares.js)), and when it resets, auto-reset sells only what the batch costs
+  beyond cash and stocks ([`../corp/workers/sell-shares.js`](../corp/workers/sell-shares.js), the fewest shares that raise
+  it). Shares survive installs but are worth nothing once the BitNode ends, so they are cash for augments; selling only the
+  shortfall keeps the rest growing with the valuation.
 - **Bribes**: once the valuation passes the game's $100t threshold, `bribes.cashShare` of what is left goes to the reputation
   the augmentation plan still needs (port 23 goals), for factions the player has joined. Reading a faction's reputation needs
   the Singularity API at 1x or 4x RAM; without it nothing is bribed.
@@ -120,10 +128,13 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   the payout's cut to the asset-growth term would only tip it further towards keeping, and is a level, not a flow, so it is
   left out. Rejected: a fixed "0% until both tribute unlocks are bought" rule (right for BitNode 3's numbers but not
   computed from the state: a large owned share or many offices change the answer even with no tribute).
-- **Rejected for now: selling shares, issuing new shares, buy-backs, and hacknet hashes for corporation funds.** Selling
-  shares is the better way to turn the corporation into player cash (the share price, no tribute, a one-hour cooldown), but
-  it gives up ownership for good (buy-backs cost 1.1 x the price), so it is its own decision; issuing shares dilutes it.
-  Worth a look now that the dividends keep the profit in the corporation.
+- **Shares sold for the augment batch, not on a schedule or all at once.** The value per hour rule already weighs a bigger
+  batch now against waiting; the shares just widen what it can afford. Selling everything at the first install would give up
+  the stake's growth with the corporation (and the share price's confidence term, `sqrt(owned)`, falls as it is sold);
+  selling on a timer ignores whether anything needs the money. Rejected: selling everything before the BitNode ends (the
+  player's cash is lost with it). Not counted: the stake's growth while held, so the rule may spend shares a little early.
+- **Rejected for now: issuing new shares, buy-backs, and hacknet hashes for corporation funds.** Issuing dilutes the
+  player's stake; buy-backs cost 1.1 x the price from the player's cash; hashes are a hacknet question.
 - **Self-funded start below SF3.3 is slow.** $100b of the $150b goes on the two APIs, so the first division opens one city at
   a time from its own profit. Waiting for more of the player's cash doesn't help (it can't be moved into the corporation);
   SF3.3 is the fix, and the advice says so.

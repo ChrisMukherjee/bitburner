@@ -13,6 +13,7 @@ const CONFIG = {
 	planner: "singularity/buy-augs.js",
 	buyer: "singularity/workers/aug-buyer.js", // buys from the plan the planner just wrote
 	stockTrader: "stocks/stock-trader.js", // sold out before buying (the reset wipes held shares)
+	shareSeller: "corp/workers/sell-shares.js", // corporation shares sold for what the batch needs beyond cash and stocks
 	installer: "singularity/install-augs.js",
 };
 
@@ -31,6 +32,8 @@ const CONFIG = {
  *
  * Before buying it sells every stock position (stock-trader.js --liquidate): the reset
  * wipes held shares, so their value would otherwise be lost.
+ * Then, when the plan counts corporation shares (buy-augs.js shareSale), it sells just enough of
+ * them for the batch (corp/workers/sell-shares.js): the corporation keeps them across the install.
  *
  * It installs only when the buyer bought something, or when every augment the advice counted was
  * already bought (`queued` in the plan). Otherwise (the buyer was refused, e.g. it couldn't get
@@ -96,7 +99,7 @@ export async function main(ns) {
 }
 
 /**
- * Frees home for the buyer, sells stocks, buys, then installs (the install ends this script too).
+ * Frees home for the buyer, sells stocks (and the corporation shares the batch needs), buys, then installs (the install ends this script too).
  * Returns false when it didn't install; then startup.js is running again.
  */
 export async function resetNow(ns, plan) {
@@ -109,6 +112,11 @@ export async function resetNow(ns, plan) {
 	}
 	if (ns.fileExists(CONFIG.stockTrader, "home") && !await runAndWait(ns, CONFIG.stockTrader, "--liquidate", "--no-buy-tix")) {
 		notify(ns, TAG, `couldn't run ${CONFIG.stockTrader} --liquidate; any stock positions will be lost.`, "error", true);
+	}
+	// Corporation shares: the batch's cost beyond cash and stocks (buy-augs.js shareSale). They survive the install, so only
+	// that much is sold.
+	if (plan.shareSale > 0 && !await runAndWait(ns, CONFIG.shareSeller, String(Math.ceil(plan.shareSale)))) {
+		notify(ns, TAG, `couldn't run ${CONFIG.shareSeller}; the augments that needed the share money won't be bought.`, "warning", true);
 	}
 	const buyStart = Date.now();
 	if (!await runAndWait(ns, CONFIG.buyer)) return giveUp(ns, `couldn't run ${CONFIG.buyer} even on an empty home`);

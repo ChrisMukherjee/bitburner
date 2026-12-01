@@ -63,6 +63,18 @@ test("reset order: stop home, stop every stock trader, sell stocks, buy, then in
 	assert.ok(world.names("pserv-0").includes("hack/workers/hack.js"), "workers elsewhere keep running");
 });
 
+test("reset order with corporation shares: stocks sold, then the shares the batch needs (plan shareSale), then buy and install", async () => {
+	const { world, order } = resetWorld({ planChanges: { shareSale: 2.5e9 } });
+	const installed = await resetNow(world.ns, plan({ shareSale: 2.5e9 }));
+	assert.equal(installed, true);
+	assert.deepEqual(order, [
+		"stocks/stock-trader.js --liquidate --no-buy-tix",
+		"corp/workers/sell-shares.js 2500000000",
+		"singularity/workers/aug-buyer.js",
+		"singularity/install-augs.js --force startup.js",
+	]);
+});
+
 test("the buyer got nothing the advice counted: no install, startup.js runs again", async () => {
 	// The advice counted a NeuroFlux level, but the buyer gave the cash to a home upgrade instead.
 	const advice = { decision: { reset: true, push: false, reason: "nf", curve: [{ inMinutes: 0, augs: 0, neuroflux: 1 }] }, affordable: [] };

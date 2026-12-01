@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { fakeNs } from "./support/fake-ns.mjs";
 import { manageMigration, noteMigration } from "/darknet/dnet-manager.js";
 import { syncMigrate } from "/darknet/crawler.js";
-import { main as migrateMain } from "/darknet/migrate.js";
+import { main as migrateMain, migrationProgress } from "/darknet/migrate.js";
 import { MIGRATE, MIGRATE_TARGET_FILE } from "/darknet/config.js";
 
 const RAM = { "darknet/migrate.js": 5.8, "darknet/phish.js": 3.65 };
@@ -120,7 +120,7 @@ test("no push when the target isn't a neighbour, a worker is already running or 
 });
 
 /** ns for the worker: probe lists the target until `movesAfter` calls have been made. */
-function workerNs({ movesAfter = Infinity, code = 200, success = true }) {
+function workerNs({ movesAfter = Infinity, code = 200, success = true, progress }) {
 	let calls = 0;
 	const ns = fakeNs({ overrides: {
 		args: ["t"],
@@ -128,7 +128,7 @@ function workerNs({ movesAfter = Infinity, code = 200, success = true }) {
 		getPortHandle: () => ({ tryWrite: (text) => { ns.report = JSON.parse(text); } }),
 		dnet: {
 			probe: () => (calls >= movesAfter ? [] : ["t"]),
-			induceServerMigration: async () => { calls++; return { success, code }; },
+			induceServerMigration: async () => { calls++; return progress === undefined ? { success, code } : { success, code, progress: progress * calls }; },
 		},
 	} });
 	return ns;
@@ -149,4 +149,15 @@ test("the worker treats a 351 reply as moved and gives up after repeated refusal
 	await migrateMain(ns);
 	assert.equal(ns.report.moved, false);
 	assert.equal(ns.called("dnet.induceServerMigration").length, 5);
+});
+
+test("the worker reports the migration progress v3.0.2 returns, and null on older games", async () => {
+	let ns = workerNs({ movesAfter: 2, progress: 0.25 });
+	await migrateMain(ns);
+	assert.equal(ns.report.progress, 0.5, "the last reply's progress is what gets reported");
+	ns = workerNs({ movesAfter: 2 });
+	await migrateMain(ns);
+	assert.equal(ns.report.progress, null, "a v3.0.0/3.0.1 reply has no progress field, so the report says so");
+	assert.equal(migrationProgress({ progress: 7 }), 1, "progress is clamped to 0..1");
+	assert.equal(migrationProgress({ success: true }, 0.4), 0.4, "a reply without progress keeps the last value");
 });

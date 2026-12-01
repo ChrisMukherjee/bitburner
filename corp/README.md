@@ -8,10 +8,11 @@ The corporation's functions cost 10GB (reads) and 20GB (actions) each, so the ma
 
 | Script | What it does | Flags | Requires | RAM |
 | --- | --- | --- | --- | --- |
-| [`corp-manager.js`](corp-manager.js) | Runs the corporation: creates it, divisions and cities, offices and jobs, warehouses and boost materials, products and prices, research, the four investment rounds, going public, dividends and bribes; summary on port 48 | none | SF3, SF4 (opt) for bribes | 5.9GB, plus its call workers |
-| [`plan.js`](plan.js) | Library: the manager's decisions as pure functions (setup, upkeep, growth, offers, dividends, bribes, the read calls, batch packing) | import only | none | 1.6GB |
-| [`formulas.js`](formulas.js) | Library: the game's corporation prices and formulas (upgrades, offices, warehouses, adverts, boost-material optimum, office energy and morale multiplier, tea, party cost, offers, dividends, tribute, what a kept dollar adds to the player's shares) | import only | none | 1.6GB |
+| [`corp-manager.js`](corp-manager.js) | Runs the corporation: creates it, divisions and cities, offices and jobs, warehouses and boost materials, products and prices, research, the four investment rounds, going public, dividends weighed against the player's shares, what the shares would raise for the augment planner, and bribes; summary on port 48 | none | SF3, SF4 (opt) for bribes | 5.9GB, plus its call workers |
+| [`plan.js`](plan.js) | Library: the manager's decisions as pure functions (setup, upkeep, growth, offers, dividends, share cash, bribes, the read calls, batch packing) | import only | none | 1.6GB |
+| [`formulas.js`](formulas.js) | Library: the game's corporation prices and formulas (upgrades, offices, warehouses, adverts, boost-material optimum, office energy and morale multiplier, tea, party cost, offers, dividends, tribute, what a kept dollar adds to the player's shares, share sale proceeds) | import only | none | 1.6GB |
 | [`ready.js`](ready.js) | Library: tells [`startup.js`](../startup.js) when the manager has work (a corporation exists or can be made now) | import only | none | 2.7GB |
+| [`workers/sell-shares.js`](workers/sell-shares.js) | One-shot: sells the fewest of the player's shares that raise a sum (the game's share sale formula), at most all but one; [`auto-reset.js`](../singularity/auto-reset.js) runs it before buying augments | arg: cash, or `all` | SF3 | 31.6GB |
 | [`workers/call.js`](workers/call.js) | One-shot: runs a list of corporation calls by name and posts the results on port 49; started with `ramOverride` = 1.6GB + each distinct function's cost | arg: JSON | SF3 | 1.6GB static; runs with 11.6GB to a few hundred GB, for a moment |
 
 [`startup.js`](../startup.js) starts the manager once there's work: the Corporation API works, `corp.enabled` is on, and a corporation exists or can be made (on seed money in BitNode 3, or self-funded with the cash at `selfFundCash` x $150b).

@@ -146,6 +146,8 @@ export function corpSim({ node = 3, sourceFiles = [], money = 1e6, ram = 2048, f
 			return {
 				name: corp.name, funds: corp.funds, revenue: corp.revenue, expenses: corp.expenses, public: corp.public, totalShares: corp.totalShares,
 				numShares: corp.numShares, valuation: corp.valuation, dividendRate: corp.dividendRate, divisions: [...corp.divisions.keys()], nextState: STATES[state],
+				// The game's target price (getTargetSharePrice) stands in for its share price, which drifts towards it 1% a cycle.
+				sharePrice: corp.public ? corp.valuation * (0.5 + Math.sqrt(corp.numShares / corp.totalShares)) / corp.totalShares : 0, shareSaleCooldown: 0,
 			};
 		},
 		getInvestmentOffer: () => {

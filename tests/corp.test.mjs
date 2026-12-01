@@ -9,13 +9,15 @@ import { loadConfig } from "/utils/config.js";
 import {
 	UPGRADES, upgradeCost, officeUpgradeCost, warehouseUpgradeCost, advertCost, warehouseSize, boostQuantities, cityMult,
 	divisionProductionMult, partyCostPerEmployee, FUNDING_ROUNDS, offerFor, playerDividends, BOOSTS, officePerfMult, TEA_ENERGY,
-	VALUATION_PER_FACILITY, tributeFor, marginalDividend, keptValue, payoutLimit,
+	VALUATION_PER_FACILITY, tributeFor, marginalDividend, keptValue, payoutLimit, targetSharePrice, shareSaleProceeds, sharesForCash,
 } from "/corp/formulas.js";
 import {
 	CITIES, packBatches, distribute, acceptOffer, offerGrowth, dividendRate, priceStep, exportRoutes, researchPhase, planCorp,
 	newMemory, nextProductName, readDivisionCalls, assembleSnapshot, activeRoles, officeUpkeep, internsPay, workerValue,
-	dividendWorth, ownerRate,
+	dividendWorth, ownerRate, shareCash,
 } from "/corp/plan.js";
+import { readShareCash } from "/utils/corp-shares.js";
+import { main as sellSharesMain } from "/corp/workers/sell-shares.js";
 import { corpApiFromInfo, seedMoneyFromInfo, corpApisFreeFromInfo, createRefusal } from "/utils/corporation.js";
 import { corpReady } from "/corp/ready.js";
 
@@ -109,6 +111,32 @@ test("payoutLimit pays out exactly while one more dollar paid brings the player 
 	assert.equal(payoutLimit(0, 0.15, 0.1), 0, "no shares: nothing reaches the player");
 	assert.equal(ownerRate(0, { owned: 0.5, tribute: 0, kept: 0.1 }), 0, "no profit: nothing");
 	assert.equal(ownerRate(1e9, { owned: 0.5, tribute: 0, kept: 0.1 }), 1, "capped at the whole profit");
+});
+
+test("game: a share sale pays the price per million shares, the price stepping 0.5% towards valuation x (0.5 + sqrt(owned)) / shares", () => {
+	const corp = { sharePrice: 100, valuation: 1e12, numShares: 0.1e9, totalShares: 1.5e9 };
+	close(targetSharePrice(1e12, 0.1e9, 1.5e9), 1e12 * (0.5 + Math.sqrt(0.1 / 1.5)) / 1.5e9, "the target");
+	close(shareSaleProceeds(500e3, corp).proceeds, 100 * 500e3, "less than one batch: all at today's price");
+	// The price (100) is above the target (~505), so it rises; below, it falls.
+	const two = shareSaleProceeds(2e6, corp);
+	close(two.proceeds, 100 * 1e6 + 100 * 1.005 * 1e6, "the second million at 0.5% more (below the target)");
+	close(two.price, 100 * 1.005 ** 2, "and the price after both steps");
+	const high = { ...corp, sharePrice: 1000 };
+	close(shareSaleProceeds(2e6, high).proceeds, 1000 * 1e6 + 1000 * 0.995 * 1e6, "above the target the price falls 0.5% a step");
+	assert.equal(shareSaleProceeds(0, corp).proceeds, 0);
+});
+
+test("sharesForCash sells the fewest shares that raise the sum, never the last share", () => {
+	const corp = { sharePrice: 700, valuation: 1e12, numShares: 0.1e9, totalShares: 1.5e9 };
+	for (const cash of [1e3, 5e9, 3e10]) {
+		const { shares, proceeds } = sharesForCash(cash, corp);
+		assert.ok(proceeds >= cash, `${cash}: raised ${proceeds}`);
+		assert.ok(shareSaleProceeds(shares - 1, corp).proceeds < cash, `${cash}: one share fewer would not do`);
+	}
+	const all = sharesForCash(Infinity, corp);
+	assert.equal(all.shares, 0.1e9 - 1, "everything asked: all but one");
+	assert.deepEqual(sharesForCash(0, corp), { shares: 0, proceeds: 0 }, "nothing needed");
+	assert.deepEqual(sharesForCash(1e9, { ...corp, numShares: 1 }), { shares: 0, proceeds: 0 }, "only the last share left");
 });
 
 test("game: boost materials from the guide's closed form: within the space, best mix (no small move of space between two raises production)", () => {
@@ -543,6 +571,48 @@ test("dividends: weighOwnership false is the kill switch (pay out what isn't nee
 	delete noShares.corp.totalShares;
 	assert.equal(dividendWorth(noShares), null, "no share counts: nothing to weigh");
 	assert.equal(issued(planCorp(/** @type {any} */ (noShares), null, config, 1e6)), settings.dividends.maxRate, "so the need rule decides");
+});
+
+test("shares: a public corporation posts what all but one of the player's shares would raise; 0 on cooldown; kill switch", () => {
+	const snap = publicCorp();
+	Object.assign(snap.corp, { sharePrice: 600, shareSaleCooldown: 0 });
+	const plan = planCorp(/** @type {any} */ (snap), null, config, 1e6);
+	const expected = shareSaleProceeds(0.1e9 - 1, snap.corp).proceeds;
+	assert.ok(plan.shares, "posted once public");
+	close(plan.shares.cash, expected, "the game's sale formula for all but one share");
+	assert.equal(plan.shares.sellable, 0.1e9 - 1);
+	assert.ok(plan.lines.some((line) => /^shares: you own 6\.7%, \$.* if sold now/.test(line)), "the status says what they're worth");
+	snap.corp.shareSaleCooldown = 9000; // game cycles: 30 min
+	const cooling = /** @type {any} */ (shareCash(snap, 1e6));
+	assert.equal(cooling.cash, 0, "can't be sold during the cooldown, so nothing to count");
+	assert.equal(cooling.cooldownSeconds, 1800);
+	const off = { ...config, corp: { ...settings, shareSales: { enabled: false } } };
+	snap.corp.shareSaleCooldown = 0;
+	assert.equal(planCorp(/** @type {any} */ (snap), null, off, 1e6).shares, null, "kill switch: nothing posted");
+	assert.equal(shareCash(round3({}), 1e6), null, "not public: no shares to sell");
+});
+
+test("sell-shares worker: sells the fewest shares that raise the sum; nothing during the cooldown or before going public", async () => {
+	const run = async (info, arg) => {
+		const sold = [];
+		const ns = fakeNs({ overrides: { args: [arg], format: { number: (v) => String(v) }, corporation: { getCorporation: () => info, sellShares: (n) => { sold.push(n); } } } });
+		await sellSharesMain(/** @type {any} */ (ns));
+		return sold;
+	};
+	const corp = { public: true, shareSaleCooldown: 0, sharePrice: 700, valuation: 1e12, numShares: 0.1e9, totalShares: 1.5e9 };
+	assert.deepEqual(await run(corp, "5e9"), [sharesForCash(5e9, corp).shares], "the formula's count");
+	assert.deepEqual(await run(corp, "all"), [0.1e9 - 1], "all but one");
+	assert.deepEqual(await run({ ...corp, shareSaleCooldown: 100 }, "5e9"), [], "cooldown: no sale");
+	assert.deepEqual(await run({ ...corp, public: false }, "5e9"), [], "private: no sale");
+	assert.deepEqual(await run(corp, "nonsense"), [], "no sum: no sale");
+});
+
+test("readShareCash trusts the corporation's posting for 5 minutes and only a positive amount", () => {
+	const at = (posting) => readShareCash(/** @type {any} */ (fakeNs({ ports: { 48: posting } })), 1e9);
+	assert.equal(at({ lines: [], shares: { time: 1e9 - 60_000, cash: 5e9 } }), 5e9, "fresh");
+	assert.equal(at({ lines: [], shares: { time: 1e9 - 6 * 60_000, cash: 5e9 } }), 0, "over 5 minutes old");
+	assert.equal(at({ lines: [] }), 0, "not public: no shares field");
+	assert.equal(readShareCash(/** @type {any} */ (fakeNs()), 1e9), 0, "nothing posted");
 });
 
 test("internsPay: interns once tea and parties cost INTERNS_ON x their lost work, out again below INTERNS_OFF x", () => {

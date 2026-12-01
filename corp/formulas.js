@@ -225,3 +225,61 @@ export function payoutLimit(owned, tribute, kept) {
 	if (tribute >= 1) return 0;
 	return ((1 - tribute) * owned ** (1 - tribute) / kept) ** (1 / tribute);
 }
+
+/**
+ * The share price the market moves towards (Corporation.getTargetSharePrice): valuation x (0.5 + sqrt(the CEO's owned share))
+ * over all shares. Selling lowers the owned share and with it this target.
+ */
+export function targetSharePrice(valuation, ownedShares, totalShares) {
+	if (!(totalShares > 0)) return 0;
+	return valuation * (0.5 + Math.sqrt(Math.max(0, ownedShares / totalShares))) / totalShares;
+}
+
+/**
+ * What selling `count` of the player's shares pays (Corporation.calculateShareSale, no tribute): the current price for each
+ * batch of `perUpdate` (sharesPerPriceUpdate, 1m), then the price moves 0.5% towards the target for the owned share left.
+ * The game's count of shares left before the next price step isn't readable, so the first step is taken as a full batch
+ * (at most one step off). Returns { proceeds, price } (the price after the sale).
+ * @param {number} count
+ * @param {{ sharePrice: number, valuation: number, numShares: number, totalShares: number }} corp
+ */
+export function shareSaleProceeds(count, corp, perUpdate = 1e6) {
+	let remaining = Math.max(0, Math.floor(count));
+	let price = corp.sharePrice;
+	let proceeds = 0;
+	let sold = 0;
+	const steps = Math.ceil(remaining / perUpdate);
+	for (let step = 0; step < steps; step++) {
+		if (remaining < perUpdate) {
+			proceeds += price * remaining;
+			break;
+		}
+		proceeds += price * perUpdate;
+		remaining -= perUpdate;
+		sold += perUpdate;
+		const target = targetSharePrice(corp.valuation, corp.numShares - sold, corp.totalShares);
+		price *= price <= target ? 1.005 : 0.995;
+	}
+	return { proceeds, price };
+}
+
+/**
+ * The fewest of the player's shares whose sale raises `cash`, at most all but one (the game won't sell the last); `Infinity`
+ * asks for all but one. Returns { shares, proceeds }; shares 0 when nothing is needed or nothing can be sold.
+ * @param {number} cash
+ * @param {{ sharePrice: number, valuation: number, numShares: number, totalShares: number }} corp
+ */
+export function sharesForCash(cash, corp, perUpdate = 1e6) {
+	const most = Math.max(0, Math.floor(corp.numShares) - 1);
+	if (!(cash > 0) || most === 0 || !(corp.sharePrice > 0)) return { shares: 0, proceeds: 0 };
+	const all = shareSaleProceeds(most, corp, perUpdate).proceeds;
+	if (all <= cash) return { shares: most, proceeds: all };
+	let low = 0;
+	let high = most;
+	while (high - low > 1) {
+		const mid = Math.floor((low + high) / 2);
+		if (shareSaleProceeds(mid, corp, perUpdate).proceeds >= cash) high = mid;
+		else low = mid;
+	}
+	return { shares: high, proceeds: shareSaleProceeds(high, corp, perUpdate).proceeds };
+}

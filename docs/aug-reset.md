@@ -105,6 +105,13 @@ augments.
 Stock positions count as cash: auto-reset sells them (`stock-trader.js --liquidate`) before
 buying, because the reset wipes held shares.
 
+Corporation shares count as cash too, at what selling them would raise now (the corporation manager posts it on port 48;
+0 while the game's 1-hour sale cooldown runs). Unlike stocks they survive an install, so auto-reset sells only the batch's
+cost (augments and NeuroFlux, `spent` in the forecast) beyond cash and stocks, plus 1% for the share price's steps
+(`shareSale` in the plan, [`../corp/workers/sell-shares.js`](../corp/workers/sell-shares.js)); the rest keeps growing with
+the corporation. Selling is the only way the corporation's money reaches the player once dividends are worth less than
+the shares ([`corporation.md`](corporation.md)), and the shares are worth nothing after the BitNode.
+
 ## Income mix (which augments count)
 
 **The decision:** money stats count by where this run's money actually comes from. Each stat listed in

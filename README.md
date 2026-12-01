@@ -1,6 +1,6 @@
 # bitburner
 
-Bitburner automation scripts, written against the **Bitburner v3.0.0** Netscript API.
+Bitburner automation scripts, written against the **Bitburner v3.0.0** Netscript API (checked against v3.0.2; the scripts also run on v3.0.0/3.0.1).
 
 The goal is a mostly hands-off run: type `startup` once per BitNode and the scripts
 root servers, farm money, buy upgrades and programs, grind factions, buy augmentations and
@@ -195,7 +195,7 @@ Each folder's README lists its scripts with flags and RAM cost, and links its de
 | [`gang/`](gang/README.md) | Gang manager, growth planner and metrics report |
 | [`bladeburner/`](bladeburner/README.md) | Bladeburner: state manager, action pass and route estimate |
 | [`sleeves/`](sleeves/README.md) | Sleeve manager (jobs, training, shock and sync) and shop (sleeves, memory, augmentations) |
-| [`corp/`](corp/README.md) | Corporation manager: divisions, products, investment rounds, going public, dividends and bribes |
+| [`corp/`](corp/README.md) | Corporation manager: divisions, products, investment rounds, going public, dividends, share sales for augments, and bribes |
 | [`darknet/`](darknet/README.md) | Darknet crawler, password solvers, phishing and stasis links |
 | [`go/`](go/README.md) | IPvGO bot |
 | [`achievements/`](achievements/README.md) | Which achievements the scripts earn by themselves, which need a step, and how |
@@ -260,7 +260,7 @@ Which scripts need which BitNode, Source-File or item is not decided per folder:
 | 45 | Sleeve hold: whether the next Covenant sleeve is worth keeping BitNode 10 open for ([`utils/sleeve-hold.js`](utils/sleeve-hold.js), posted by sleeve-shop.js; read by auto-destroy, auto-reset and `utils/spending.js`) |
 | 46 | Grafting candidates ([`singularity/workers/graft-scan.js`](singularity/workers/graft-scan.js), for player-work.js) |
 | 47 | Combat training inputs: crime chances and the gym's hash bonus ([`singularity/workers/train-options.js`](singularity/workers/train-options.js), for player-work.js) |
-| 48 | Corporation summary for `status` and the planner's memory ([`corp/corp-manager.js`](corp/corp-manager.js)), 49 a corporation call worker's results ([`corp/workers/call.js`](corp/workers/call.js)) |
+| 48 | Corporation summary for `status`, the planner's memory and what the player's shares would raise, read by the augment planner through [`utils/corp-shares.js`](utils/corp-shares.js) ([`corp/corp-manager.js`](corp/corp-manager.js)), 49 a corporation call worker's results ([`corp/workers/call.js`](corp/workers/call.js)) |
 
 ## Conventions
 

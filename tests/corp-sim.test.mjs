@@ -37,6 +37,8 @@ test("BitNode 3 for four hours: seed money, the four investment rounds in order,
 	// 0.1b of 1.5b shares and the 0.15 tribute (the fake has no tributeModifier: 1.15 - softcap 1): a dollar paid out is worth
 	// less to the player than it adds to their shares kept, so the profit stays in the corporation.
 	assert.equal(corp.dividendRate, 0, "public with profit, a small owned share and the tribute: no dividends");
+	const posted = JSON.parse(String(sim.ns.peek(48)));
+	assert.ok(posted.shares?.cash > 0 && posted.shares.sellable === corp.numShares - 1, "public: what the player's shares would raise is posted for the augment planner");
 	assert.ok(firstTime(sim, "accepted round 1") < 1 * HOUR, "round 1 within the first hour");
 });
 

@@ -3,7 +3,7 @@
 import {
 	UPGRADES, UNLOCKS, RESEARCH, BOOSTS, BOOST_SIZES, upgradeCost, officeUpgradeCost, warehouseUpgradeCost, advertCost,
 	boostQuantities, cityMult, partyCostPerEmployee, officePerfMult, TEA_ENERGY, VALUATION_PER_FACILITY, tributeFor,
-	keptValue, payoutLimit, playerDividends,
+	keptValue, payoutLimit, playerDividends, shareSaleProceeds,
 } from "/corp/formulas.js";
 
 /**
@@ -211,7 +211,8 @@ export function planCorp(input, memory, config, now = Date.now()) {
 	const snap = /** @type {Snapshot} */ (structuredClone(input));
 	const settings = config.corp;
 	const kept = memory ?? newMemory();
-	const out = { calls: /** @type {any[][]} */ ([]), lines: /** @type {string[]} */ ([]), wants: /** @type {{ what: string, cost: number }[]} */ ([]), memory: kept, accepted: false, spent: 0, upkeep: 0 };
+	const out = { calls: /** @type {any[][]} */ ([]), lines: /** @type {string[]} */ ([]), wants: /** @type {{ what: string, cost: number }[]} */ ([]), memory: kept, accepted: false, spent: 0, upkeep: 0,
+		/** @type {ShareCash | null} */ shares: null };
 	const corp = snap.corp;
 	if (!corp) return out;
 	const round = corp.public ? 5 : snap.offer.round;
@@ -264,6 +265,7 @@ export function planCorp(input, memory, config, now = Date.now()) {
 	// Investment rounds, going public, dividends, bribes.
 	offers(ctx, named, round, setupDone, phase.active);
 	if (corp.public) dividends(ctx);
+	if (corp.public) shares(ctx);
 	bribes(ctx);
 	out.lines.unshift(header(snap, kept, now));
 	return finish(ctx);
@@ -1190,6 +1192,40 @@ export function dividendWorth(snap) {
 export function ownerRate(profitPerCycle, worth) {
 	if (!(profitPerCycle > 0)) return 0;
 	return Math.min(1, payoutLimit(worth.owned, worth.tribute, worth.kept) / profitPerCycle);
+}
+
+/**
+ * @typedef {{ time: number, cash: number, sellable: number, owned: number, cooldownSeconds: number }} ShareCash
+ */
+
+/**
+ * Once public: what the player's shares would raise if sold now (shareCash), posted with the summary on port 48 for the
+ * augmentation planner (singularity/buy-augs.js counts it like stocks; auto-reset.js sells only what the batch it installs
+ * needs, with corp/workers/sell-shares.js). The shares are worth nothing once the BitNode ends and the corporation keeps them
+ * across installs, so they are cash for augments; selling only the shortfall keeps the rest growing with the valuation.
+ */
+function shares(ctx) {
+	const { snap, settings, out, now } = ctx;
+	if (settings.shareSales?.enabled === false) return;
+	out.shares = shareCash(snap, now);
+	if (!out.shares) return;
+	const { cash, owned, cooldownSeconds } = out.shares;
+	out.lines.push(`shares: you own ${fmtPercent(owned)}, ${cooldownSeconds > 0 ? `can sell again in ${fmtMinutes(cooldownSeconds)}` : `${money(cash)} if sold now; the next install sells what its augments need`}`);
+}
+
+/**
+ * What selling all but one of the player's shares raises now (shareSaleProceeds; the game keeps the last one), 0 while the
+ * sale cooldown runs. Null when not public or the share counts are missing.
+ * @returns {ShareCash | null}
+ */
+export function shareCash(snap, now = Date.now()) {
+	const corp = snap.corp;
+	if (!corp?.public || !(corp.totalShares > 0) || !(corp.numShares >= 0) || !(corp.sharePrice > 0)) return null;
+	const sellable = Math.max(0, Math.floor(corp.numShares) - 1);
+	const cooldownSeconds = Math.max(0, corp.shareSaleCooldown ?? 0) / 5; // game cycles of 200 ms
+	const perUpdate = snap.constants?.sharesPerPriceUpdate ?? 1e6;
+	const cash = cooldownSeconds > 0 ? 0 : shareSaleProceeds(sellable, corp, perUpdate).proceeds;
+	return { time: now, cash, sellable, owned: corp.numShares / corp.totalShares, cooldownSeconds };
 }
 
 /**

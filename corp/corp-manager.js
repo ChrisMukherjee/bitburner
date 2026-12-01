@@ -165,7 +165,7 @@ export async function pass(ns, config, memory, data, divisionNames, info, known 
 		notify(ns, TAG, `accepted the round ${full.offer.round} investment: $${ns.format.number(full.offer.funds)}`, "success");
 	}
 	if (plan.calls.some((call, index) => call[0] === "corporation.goPublic" && acted.results[index]?.ok)) notify(ns, TAG, "went public", "success");
-	post(ns, lines, memory);
+	post(ns, lines, memory, plan.shares);
 	const warehouses = Object.fromEntries(Object.entries(divisions).map(([name, division]) => [name, Object.keys(division.warehouses)]));
 	return { data, divisionNames: names, known: warehouses, waitMs: acted.waiting ? CONFIG.waitMs : 0 };
 }
@@ -239,9 +239,10 @@ function waitForRoom(ns, memory, ram) {
 }
 
 /** Posts the summary `status` shows (port 48), with the planner's memory so a restart keeps prices and offer history. */
-function post(ns, lines, memory) {
+/** The summary for status, the planner memory, and (once public) what the player's shares would raise (utils/corp-shares.js). */
+function post(ns, lines, memory, shares = null) {
 	ns.clearPort(SUMMARY_PORT);
-	ns.writePort(SUMMARY_PORT, JSON.stringify({ time: Date.now(), title: "Corporation", script: SCRIPT, lines, memory }));
+	ns.writePort(SUMMARY_PORT, JSON.stringify({ time: Date.now(), title: "Corporation", script: SCRIPT, lines, memory, ...(shares ? { shares } : {}) }));
 	postPass(ns, SCRIPT, lines);
 	for (const line of lines) ns.print(`${TAG} ${line}`);
 }
