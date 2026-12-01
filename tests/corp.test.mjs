@@ -14,7 +14,7 @@ import {
 import {
 	CITIES, packBatches, distribute, acceptOffer, offerGrowth, dividendRate, priceStep, exportRoutes, researchPhase, planCorp,
 	newMemory, nextProductName, readDivisionCalls, assembleSnapshot, activeRoles, officeUpkeep, internsPay, workerValue,
-	dividendWorth, ownerRate, shareCash, lastSaleNote,
+	dividendWorth, ownerRate, shareCash, lastSaleNote, shareKeep, newMemory as freshMemory,
 } from "/corp/plan.js";
 import { readShareCash } from "/utils/corp-shares.js";
 import { main as sellSharesMain } from "/corp/workers/sell-shares.js";
@@ -584,6 +584,30 @@ test("the shares line says when the owned share fell because the player sold, fr
 	assert.match(line, /last sale 90 min ago: 6\.7% to 0\.9% for \$120/, "the drop is attributed to the sale, with when and what it raised");
 	assert.equal(lastSaleNote([], now), "");
 	assert.equal(lastSaleNote(undefined, now), "", "no record: nothing");
+});
+
+test("shares are counted for the augment planner at their sale value less what the stake would grow by the end of the run; kill switch", () => {
+	const snap = /** @type {any} */ (publicCorp());
+	Object.assign(snap.corp, { sharePrice: 600, shareSaleCooldown: 0, valuation: 1e12 });
+	snap.bitnodeHours = 10;
+	const hour = 3.6e6;
+	const memory = freshMemory();
+	const first = planCorp(snap, memory, config, 1e9);
+	close(first.shares.cash, first.shares.proceeds, "valuation growth not measured yet: counted at the sale value");
+	snap.corp.valuation = 1.1e12; // +10% over the window below
+	const grown = planCorp(snap, memory, config, 1e9 + 2 * hour);
+	const growth = 0.1 / 2 * 1e12 / 1e12; // relative growth per hour over the 2 h window
+	close(grown.shares.cash, grown.shares.proceeds / (1 + growth * 10), "1 / (1 + growth per hour x hours the BitNode has run)");
+	assert.ok(grown.shares.cash < grown.shares.proceeds, "a growing stake is worth more held than its sale value, so fewer shares are sold for the batch");
+	assert.ok(grown.lines.some((line) => /counted as/.test(line)), "the status says the stake is counted below its sale value");
+	snap.corp.valuation = 0.9e12;
+	const shrinking = planCorp(snap, memory, config, 1e9 + 4 * hour);
+	close(shrinking.shares.cash, shrinking.shares.proceeds, "a valuation that is not growing: no discount");
+	const off = { ...config, corp: { ...settings, shareSales: { ...settings.shareSales, weighGrowth: false } } };
+	snap.corp.valuation = 1.3e12;
+	const plain = planCorp(snap, memory, off, 1e9 + 6 * hour);
+	close(plain.shares.cash, plain.shares.proceeds, "kill switch: counted at the sale value");
+	assert.equal(shareKeep(round3({}), settings, freshMemory(), 1e9), 1, "not public: nothing to discount");
 });
 
 test("shares: a public corporation posts what all but one of the player's shares would raise; 0 on cooldown; kill switch", () => {

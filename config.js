@@ -479,6 +479,8 @@ export const DEFAULTS = {
 	//   shareSales:    once public, post what the player's shares would raise (all but one, by the game's sale formula) for the
 	//                  augment planner, which counts it as cash; auto-reset sells only what the batch it installs needs beyond
 	//                  cash and stocks (the shares survive installs, and are worth nothing after the BitNode). false = never.
+	//                  weighGrowth: count the stake at 1 / (1 + the valuation's growth per hour measured over growthWindowMinutes x
+	//                  hours this BitNode has run), so shares are sold only for what beats the stake's own growth; false = proceeds.
 	//   bribes:        spend `cashShare` of the money left each pass on the reputation the augmentation plan still needs (needs a
 	//                  valuation of $100t and the Singularity API at 1x or 4x RAM to read faction reputation).
 	corp: {
@@ -523,7 +525,7 @@ export const DEFAULTS = {
 		],
 		price: { step: 1.2, maxStep: 4, minK: 1 },
 		dividends: { enabled: true, weighOwnership: true, waitMinutes: 10, maxRate: 0.9, minChange: 0.05 },
-		shareSales: { enabled: true },
+		shareSales: { enabled: true, weighGrowth: true, growthWindowMinutes: 120 },
 		bribes: { enabled: true, cashShare: 0.5 },
 	},
 

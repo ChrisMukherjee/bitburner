@@ -153,6 +153,7 @@ export async function pass(ns, config, memory, data, divisionNames, info, known 
 		mults: { CorporationSoftcap: mults.get("CorporationSoftcap"), CorporationValuation: mults.get("CorporationValuation") },
 		factionRep: details.factionRep ?? null, goals, factions: ns.getPlayer().factions,
 		shareSales: readSales(ns),
+		bitnodeHours: Math.max(0, (Date.now() - ns.getResetInfo().lastNodeReset) / 3.6e6),
 	};
 
 	// Plan and act.

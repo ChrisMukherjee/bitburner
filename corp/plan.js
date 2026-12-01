@@ -50,7 +50,7 @@ const SETTLE_MS = 3 * SECONDS_PER_CYCLE * 1000;
  * @typedef {{ corp: CorpInfo | null, offer: { funds: number, shares: number, round: number }, unlocks: Record<string, boolean>,
  *   upgrades: Record<string, number>, divisions: Record<string, DivisionInfo>, industries: Record<string, any>,
  *   materialSizes: Record<string, number>, constants: any, maxDivisions?: number, factionRep?: Record<string, number> | null,
- *   goals?: Record<string, { rep: number }> | null, factions?: string[], shareSales?: { time: number, proceeds: number, ownedBefore: number, ownedAfter: number }[],
+ *   goals?: Record<string, { rep: number }> | null, factions?: string[], bitnodeHours?: number, shareSales?: { time: number, proceeds: number, ownedBefore: number, ownedAfter: number }[],
  *   mults?: { CorporationSoftcap?: number, CorporationValuation?: number } }} Snapshot
  */
 
@@ -58,6 +58,7 @@ const SETTLE_MS = 3 * SECONDS_PER_CYCLE * 1000;
 export function newMemory() {
 	return {
 		round: 0, roundStart: 0, offers: /** @type {{ t: number, funds: number }[]} */ ([]),
+		valuations: /** @type {{ t: number, funds: number }[]} */ ([]),
 		price: /** @type {Record<string, PriceEntry>} */ ({}),
 		flow: /** @type {Record<string, number>} */ ({}),
 		ta2: /** @type {Record<string, boolean>} */ ({}),
@@ -1195,7 +1196,7 @@ export function ownerRate(profitPerCycle, worth) {
 }
 
 /**
- * @typedef {{ time: number, cash: number, sellable: number, owned: number, cooldownSeconds: number }} ShareCash
+ * @typedef {{ time: number, cash: number, proceeds: number, sellable: number, owned: number, cooldownSeconds: number }} ShareCash
  */
 
 /**
@@ -1205,12 +1206,34 @@ export function ownerRate(profitPerCycle, worth) {
  * across installs, so they are cash for augments; selling only the shortfall keeps the rest growing with the valuation.
  */
 function shares(ctx) {
-	const { snap, settings, out, now } = ctx;
+	const { snap, settings, out, now, memory } = ctx;
 	if (settings.shareSales?.enabled === false) return;
-	out.shares = shareCash(snap, now);
+	const keep = shareKeep(snap, settings, memory, now);
+	out.shares = shareCash(snap, now, keep);
 	if (!out.shares) return;
-	const { cash, owned, cooldownSeconds } = out.shares;
-	out.lines.push(`shares: you own ${fmtPercent(owned)}, ${cooldownSeconds > 0 ? `can sell again in ${fmtMinutes(cooldownSeconds)}` : `${money(cash)} if sold now; the next install sells what its augments need`}${lastSaleNote(snap.shareSales, now)}`);
+	const { cash, proceeds, owned, cooldownSeconds } = out.shares;
+	const counted = keep < 0.995 ? `${money(proceeds)} if sold now, counted as ${money(cash)} for the stake's growth` : `${money(cash)} if sold now`;
+	out.lines.push(`shares: you own ${fmtPercent(owned)}, ${cooldownSeconds > 0 ? `can sell again in ${fmtMinutes(cooldownSeconds)}` : `${counted}; the next install sells what its augments need`}${lastSaleNote(snap.shareSales, now)}`);
+}
+
+/**
+ * How much of its sale value the stake is worth to the augment planner: 1 / (1 + growth x hours), where growth is the
+ * valuation's measured relative growth per hour (over shareSales.growthWindowMinutes, memory.valuations) and hours is how
+ * long this BitNode has run (snap.bitnodeHours, what the stake can be expected to keep growing for: a run that has lasted
+ * a day is likely to last about another). 1 until the window is measured, when it isn't growing, or with
+ * shareSales.weighGrowth false. The planner then sells shares only for what is worth more than the stake's own growth.
+ */
+export function shareKeep(snap, settings, memory, now) {
+	const corp = snap.corp;
+	if (!corp?.public || !(corp.valuation > 0)) return 1;
+	const history = (memory.valuations ??= []);
+	history.push({ t: now, funds: corp.valuation });
+	const windowMs = Math.max(1, settings.shareSales?.growthWindowMinutes ?? 120) * 60_000;
+	while (history.length > 2 && now - history[1].t >= windowMs) history.shift();
+	if (settings.shareSales?.weighGrowth === false) return 1;
+	const growth = offerGrowth(history, now, windowMs);
+	if (growth === null || !(growth > 0)) return 1;
+	return 1 / (1 + growth * Math.max(0, snap.bitnodeHours ?? 0));
 }
 
 /**
@@ -1227,17 +1250,17 @@ export function lastSaleNote(sales, now = Date.now()) {
 
 /**
  * What selling all but one of the player's shares raises now (shareSaleProceeds; the game keeps the last one), 0 while the
- * sale cooldown runs. Null when not public or the share counts are missing.
+ * sale cooldown runs, times `keep` for the cash the planner counts (shareKeep). Null when not public or the share counts are missing.
  * @returns {ShareCash | null}
  */
-export function shareCash(snap, now = Date.now()) {
+export function shareCash(snap, now = Date.now(), keep = 1) {
 	const corp = snap.corp;
 	if (!corp?.public || !(corp.totalShares > 0) || !(corp.numShares >= 0) || !(corp.sharePrice > 0)) return null;
 	const sellable = Math.max(0, Math.floor(corp.numShares) - 1);
 	const cooldownSeconds = Math.max(0, corp.shareSaleCooldown ?? 0) / 5; // game cycles of 200 ms
 	const perUpdate = snap.constants?.sharesPerPriceUpdate ?? 1e6;
-	const cash = cooldownSeconds > 0 ? 0 : shareSaleProceeds(sellable, corp, perUpdate).proceeds;
-	return { time: now, cash, sellable, owned: corp.numShares / corp.totalShares, cooldownSeconds };
+	const proceeds = cooldownSeconds > 0 ? 0 : shareSaleProceeds(sellable, corp, perUpdate).proceeds;
+	return { time: now, cash: proceeds * keep, proceeds, sellable, owned: corp.numShares / corp.totalShares, cooldownSeconds };
 }
 
 /**

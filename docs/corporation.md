@@ -104,7 +104,11 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   ([`../utils/corp-shares.js`](../utils/corp-shares.js)), and when it resets, auto-reset sells only what the batch costs
   beyond cash and stocks ([`../corp/workers/sell-shares.js`](../corp/workers/sell-shares.js), the fewest shares that raise
   it). Shares survive installs but are worth nothing once the BitNode ends, so they are cash for augments; selling only the
-  shortfall keeps the rest growing with the valuation. The owned share therefore falls only by investment rounds and these
+  shortfall keeps the rest growing with the valuation. The planner counts the stake at its sale value divided by
+  `1 + g x h` (`shareKeep`): g is the valuation's relative growth per hour measured over `shareSales.growthWindowMinutes` (120),
+  h the hours this BitNode has run (a run that has lasted that long is likely to last about as long again). A growing
+  corporation's shares are then sold only for what beats their own growth; `shareSales.weighGrowth: false` counts them at the
+  sale value. The owned share therefore falls only by investment rounds and these
   sales (the corporation never issues shares, so the total stays put); each sale is recorded in `data/corp-share-sales.json`
   (last 10) and the status line adds "last sale 90 min ago: 6.7% to 0.9% for $120.00b", so a drop in "you own" is explained.
 - **Bribes**: once the valuation passes the game's $100t threshold, `bribes.cashShare` of what is left goes to the reputation
@@ -134,7 +138,7 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   batch now against waiting; the shares just widen what it can afford. Selling everything at the first install would give up
   the stake's growth with the corporation (and the share price's confidence term, `sqrt(owned)`, falls as it is sold);
   selling on a timer ignores whether anything needs the money. Rejected: selling everything before the BitNode ends (the
-  player's cash is lost with it). Not counted: the stake's growth while held, so the rule may spend shares a little early.
+  player's cash is lost with it). The stake's growth while held is counted by the discount above (the first version ignored it and sold the whole stake at one install).
 - **Rejected for now: issuing new shares, buy-backs, and hacknet hashes for corporation funds.** Issuing dilutes the
   player's stake; buy-backs cost 1.1 x the price from the player's cash; hashes are a hacknet question.
 - **Self-funded start below SF3.3 is slow.** $100b of the $150b goes on the two APIs, so the first division opens one city at
