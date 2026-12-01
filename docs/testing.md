@@ -165,10 +165,17 @@ and `playoutMove`; what is left is search internals that change strength, not le
 No script bug turned up. The test tool `test:changed` had one: a test file checked out with CRLF line endings (which git
 does not count as a change) was reported with every test removed; it now compares with line endings normalised.
 
-**Current state:** about 1,060 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
+**Darknet main loops (2026-12-01).** The darknet manager and crawler had tests for their per-pass decisions (stasis,
+migration, storm) but none for `main`: about half their lines never ran. A small darknet simulator
+([`../tests/support/fake-dnet.mjs`](../tests/support/fake-dnet.mjs)) now runs both, and the hint interpreter got tests for
+every hint shape. Mutation checks (60 flips sampled, before and after): `crawler.js` 48 % to 83 %, `dnet-manager.js` 48 % to
+82 %, `hint-interpreter.js` 34 % to 85 % of its 47. Lines run: 52 % to 97 %, 53 % to 100 % and 77 % to 100 %. What is
+left is mostly the order of solver branches for rarer models and summary wording. No script bug turned up.
+
+**Current state:** about 1,090 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
 step, home-upgrade hold, Daedalus and Bladeburner settings, batcher thread math, landing order and prep with and without
 Formulas.exe, RAM pool and RAM reservations, the income rate and spending policy, the batcher's main loop in a hacking simulator, startup.js stages and one-shots, gym and study
 choice, player-work's passes in a player simulator, income curve, augment filter, BitNode route,
 Go plan order and move search, the gang manager's per-pass decisions and its main loop in a gang simulator, the sleeve planner and the sleeve manager and shop in a sleeve world, the stock trader's sell and buy rules (cost-aware buying, cycle clock, rotation, cash held for other buyers), the Bladeburner
-state machine (with the wait for Stanek's Gift), route model, `bb-pass.js` and `node-eta.js` in a Bladeburner simulator, the Go bot's main loop in a Go simulator, the darknet's solvers (against a fake server that answers like the game: the reply to a wrong guess only in its log), migration and storm rule, the faction work type, the program order, the coding-contract solvers, `tools/status.js`, auto-destroy, auto-reset's loop, donate-rep, the buy-augs plan file, repo checks,
+state machine (with the wait for Stanek's Gift), route model, `bb-pass.js` and `node-eta.js` in a Bladeburner simulator, the Go bot's main loop in a Go simulator, the darknet's solvers (against a fake server that answers like the game: the reply to a wrong guess only in its log), hint shapes, the manager and crawlers in a darknet simulator, migration and storm rule, the faction work type, the program order, the coding-contract solvers, `tools/status.js`, auto-destroy, auto-reset's loop, donate-rep, the buy-augs plan file, repo checks,
 and the two test tools. Tagged: 63 `regression:`, 67 `game:`, 10 `choice:`; the rest are rules. GitHub runs them and the type check on every push.
