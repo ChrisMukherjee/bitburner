@@ -437,3 +437,28 @@ test("before an install the hashes go to corporation funds while that beats sell
 	assert.equal(game.hashes, 0);
 	assert.match(ns.terminal.join("\n"), /before the install/);
 });
+
+test("regression: scripts that walk every server skip hacknet servers before asking for their money (the game throws: xp-farm crashed in BitNode 9)", async () => {
+	const { isHackable } = await import("/utils/targets.js");
+	const { bestTarget } = await import("/hack/xp-farm.js");
+	const network = { home: ["n00dles", "hacknet-server-0"], n00dles: ["home"], "hacknet-server-0": ["home"] };
+	const refuse = (host) => {
+		if (host.startsWith("hacknet-server-")) throw new Error(`Cannot be executed on ${host}. The server must not be a hacknet server.`);
+	};
+	const ns = fakeNs({
+		overrides: {
+			scan: (host) => network[host] ?? [],
+			hasRootAccess: () => true,
+			getHackingLevel: () => 100,
+			getServerMaxMoney: (host) => { refuse(host); return 1e6; },
+			getServerRequiredHackingLevel: (host) => { refuse(host); return 1; },
+			getServerBaseSecurityLevel: (host) => { refuse(host); return 10; },
+			getWeakenTime: (host) => { refuse(host); return 10_000; },
+			serverExists: () => true,
+			dnet: { isDarknetServer: () => false },
+		},
+	});
+	assert.equal(isHackable(ns, "hacknet-server-0", 100), false, "never a hacking target");
+	assert.equal(isHackable(ns, "n00dles", 100), true);
+	assert.equal(bestTarget(ns, 60), "n00dles", "the XP farm picks among the hackable servers without throwing");
+});

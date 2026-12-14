@@ -18,6 +18,16 @@ export function hashServersFromInfo(info) {
 	return info.currentNode === 9 || (info.ownedSF.get(9) ?? 0) > 0;
 }
 
+/**
+ * True for a Hacknet Server's hostname. The game names every one `hacknet-server-<index>` (purchaseHacknet) and they can't be
+ * renamed. They are rooted and have RAM, but the hacking getters (getServerMaxMoney and the like) throw on them, so anything
+ * that walks every server and asks those must skip them. 0GB (no ns call).
+ * @param {string} host
+ */
+export function isHacknetServer(host) {
+	return String(host).startsWith("hacknet-server-");
+}
+
 /** The hash manager's post, or null when there is none or it is stale. @param {NS} ns */
 export function readHacknet(ns) {
 	try {

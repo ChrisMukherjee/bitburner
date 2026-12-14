@@ -3,13 +3,15 @@
 // Hacking-target evaluation shared by the batcher and the state dump, so both rank servers the same way.
 
 // No ns.getServer (2GB) in here: each field comes from its own cheap getter (0.05-0.1GB).
+import { isHacknetServer } from "/utils/hacknet.js";
 
 /**
  * True for servers worth hacking right now: rooted, not ours, has money, within hacking level.
- * Home and bought servers have no money, so the money check leaves them out.
+ * Home and bought servers have no money, so the money check leaves them out. Hacknet servers are left out by name first:
+ * the game throws on getServerMaxMoney for them.
  */
 export function isHackable(ns, target, hackingLevel) {
-	return target !== "home" && ns.hasRootAccess(target) && ns.getServerMaxMoney(target) > 0 &&
+	return target !== "home" && !isHacknetServer(target) && ns.hasRootAccess(target) && ns.getServerMaxMoney(target) > 0 &&
 		ns.getServerRequiredHackingLevel(target) <= hackingLevel;
 }
 

@@ -2,6 +2,7 @@
 import { notify } from "/utils/notify.js";
 import { loadConfig } from "/utils/config.js";
 import { getAllServers } from "/utils/get-all-servers.js";
+import { isHacknetServer } from "/utils/hacknet.js";
 import { buildRamPool, freeRamTotal } from "/utils/ram-pool.js";
 import { hackingBinding, spareRamGoesToShare } from "/utils/route-focus.js";
 
@@ -100,14 +101,15 @@ export async function main(ns) {
 /**
  * The server that pays the most hacking XP per weaken thread-second: XP per thread is 3 + 0.3 x the server's base
  * security (the game's formula), a wave lasts one weaken time. Only rooted servers you can hack with money on them
- * (not purchased servers or home), and a weaken time under maxWaveSeconds, so a wave doesn't hold RAM the batcher wants
- * for minutes. Falls back to joesguns, the usual cheap choice.
+ * (not purchased servers, hacknet servers or home), and a weaken time under maxWaveSeconds, so a wave doesn't hold RAM the
+ * batcher wants for minutes. Falls back to joesguns, the usual cheap choice.
  */
-function bestTarget(ns, maxWaveSeconds) {
+export function bestTarget(ns, maxWaveSeconds) {
 	let best = "joesguns";
 	let bestRate = 0;
 	for (const server of getAllServers(ns)) {
-		if (server === "home" || ns.dnet.isDarknetServer(server) || !ns.hasRootAccess(server)) continue;
+		// Hacknet servers first: the game throws on getServerMaxMoney for them
+		if (server === "home" || isHacknetServer(server) || ns.dnet.isDarknetServer(server) || !ns.hasRootAccess(server)) continue;
 		if (ns.getServerMaxMoney(server) <= 0 || ns.getServerRequiredHackingLevel(server) > ns.getHackingLevel()) continue;
 		const seconds = ns.getWeakenTime(server) / 1000;
 		if (seconds > maxWaveSeconds) continue;

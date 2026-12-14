@@ -34,7 +34,7 @@ Shared helpers, plus one capability check per API. None of them run on their own
 | [`find-path.js`](find-path.js) | Route from home to a server | none | 0.2GB |
 | [`nuke-all.js`](nuke-all.js) | Roots every server it can | none | 0.75GB |
 | [`ram-pool.js`](ram-pool.js) | Free RAM across rooted servers (minus reserved room and the hacknet servers the hash manager keeps), all-or-nothing thread placement | none | 0.15GB |
-| [`hacknet.js`](hacknet.js) | `hashServersFromInfo`: whether hacknet purchases are Hacknet Servers in this run (BitNode 9 or Source-File 9; pass `getResetInfo()`); `keptHacknetHosts`: the hacknet servers whose RAM scripts leave alone, from the hash manager's post on port 50. Design: [`docs/hacknet.md`](../docs/hacknet.md) | none | 0GB |
+| [`hacknet.js`](hacknet.js) | `hashServersFromInfo`: whether hacknet purchases are Hacknet Servers in this run (BitNode 9 or Source-File 9; pass `getResetInfo()`); `keptHacknetHosts`: the hacknet servers whose RAM scripts leave alone, from the hash manager's post on port 50; `isHacknetServer`: a hostname is a hacknet server (the hacking getters throw on them, so the batcher's targets and the XP farm skip them). Design: [`docs/hacknet.md`](../docs/hacknet.md) | none | 0GB |
 | [`ram-reserve.js`](ram-reserve.js) | Room kept free on another server for a script waiting to start, on port 34; the RAM pool leaves it out. Design: [`docs/ram.md`](../docs/ram.md) | none | 0.1GB |
 | [`targets.js`](targets.js) | Hacking target scoring | Formulas (opt) | 3.2GB |
 | [`income.js`](income.js) | Real money income rate on port 24; use it instead of `ns.getTotalScriptIncome` | none | 0GB |

@@ -19,6 +19,9 @@ Kill switch: `hacknetHashes.enabled: false`. `mechanicGates` leaves either out w
   purchase: corporation funds 100 ($1b), contracts 25, max money and min security 50 (2%), study and gym 50 (+20% exp),
   research 200 (1,000 points in every division), Bladeburner rank and skill points 250 (100 rank, 10 points), company favor 200.
 - An install wipes the servers, the hashes and every hash upgrade's level and effect.
+- Hacknet servers are named `hacknet-server-<n>`, show up in every scan, are rooted and have RAM, but the hacking getters
+  (`getServerMaxMoney` and the like) throw on them. `isHacknetServer` in [`../utils/hacknet.js`](../utils/hacknet.js) lets the
+  batcher's target check ([`../utils/targets.js`](../utils/targets.js)) and the XP farm skip them by name, at 0GB.
 
 ## Decisions
 
