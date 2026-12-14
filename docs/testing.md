@@ -179,10 +179,10 @@ promoters), `corp-manager.js` 36 % to 46 % of 28 (the milestone notifications). 
 that only matter past the bribe valuation or in rare restarts, which the four-hour simulator does not reach; a run that long
 for each case would cost minutes per mutation check. No script bug turned up.
 
-**Current state:** about 1,110 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
+**Current state:** about 1,135 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
 step, home-upgrade hold, Daedalus and Bladeburner settings, batcher thread math, landing order and prep with and without
 Formulas.exe, RAM pool and RAM reservations, the income rate and spending policy, the batcher's main loop in a hacking simulator, startup.js stages and one-shots, gym and study
 choice, player-work's passes in a player simulator, income curve, augment filter, BitNode route,
 Go plan order and move search, the gang manager's per-pass decisions and its main loop in a gang simulator, the sleeve planner and the sleeve manager and shop in a sleeve world, the stock trader's sell and buy rules (cost-aware buying, cycle clock, rotation, cash held for other buyers), the Bladeburner
-state machine (with the wait for Stanek's Gift), route model, `bb-pass.js` and `node-eta.js` in a Bladeburner simulator, the Go bot's main loop in a Go simulator, the darknet's solvers (against a fake server that answers like the game: the reply to a wrong guess only in its log), hint shapes, the manager and crawlers in a darknet simulator, migration and storm rule, the faction work type, the program order, the coding-contract solvers, `tools/status.js`, auto-destroy, auto-reset's loop, donate-rep, the buy-augs plan file, repo checks,
-and the two test tools. Tagged: 63 `regression:`, 67 `game:`, 10 `choice:`; the rest are rules. GitHub runs them and the type check on every push.
+state machine (with the wait for Stanek's Gift), route model, `bb-pass.js` and `node-eta.js` in a Bladeburner simulator, the Go bot's main loop in a Go simulator, the darknet's solvers (against a fake server that answers like the game: the reply to a wrong guess only in its log), hint shapes, the manager and crawlers in a darknet simulator, migration and storm rule, the faction work type, the program order, the coding-contract solvers, `tools/status.js`, auto-destroy, auto-reset's loop, donate-rep, the hacknet server formulas, hash valuation and the hash manager in a hacknet simulator, the buy-augs plan file, repo checks,
+and the two test tools. Tagged: 64 `regression:`, 72 `game:`, 10 `choice:`; the rest are rules. GitHub runs them and the type check on every push.

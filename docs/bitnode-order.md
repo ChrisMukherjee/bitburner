@@ -156,12 +156,16 @@ and bribes factions for the reputation the augmentation plan needs ([`corporatio
 $150b of your cash, which the manager spends once you have twice that; below SF3.3 the Office and Warehouse APIs are $50b
 each out of the corporation's own funds, so that start is slow. SF3.3 makes the corporation a strong income in every later run.
 
+### Source-File 9: hacknet servers
+
+BitNode 9, and Source-File 9 in every later BitNode, replace hacknet nodes with hacknet servers, which make hashes.
+[`../hacknet/hash-manager.js`](../hacknet/hash-manager.js) takes over from the node manager from the start of the run: it
+grows the servers by payback, spends the hashes where they are worth most (corporation funds, contracts, Bladeburner rank,
+study or gym, else cash) and keeps scripts off their RAM ([`hacknet.md`](hacknet.md)).
+
 ### Source-Files with no manager here yet
 
 - **SF10, sleeves and grafting:** [`../sleeves/`](../sleeves/README.md) gives every sleeve a job (shock and sync, training, karma, Bladeburner contracts, faction and company rep, cash crime) and buys sleeves, memory and sleeve augmentations. Grafting (the player grafts augmentations for money and an hour or two in New Tokyo, no rep needed) is a step of player-work.js: [`grafting.md`](grafting.md).
-- **SF9, hacknet servers:** SF9 replaces hacknet nodes with hacknet servers in every BitNode, and
-  [`../hacknet/hacknet-manager.js`](../hacknet/hacknet-manager.js) only handles nodes that earn money: it stands down
-  once they make hashes, which is every run from step 11 on. Spend hashes by hand.
 - **SF13, Stanek's Gift:** no scripts; place and charge the fragments by hand.
 - **SF8, stock market:** SF8.1 gives the WSE account and the TIX API at every start, which
   [`../stocks/stock-trader.js`](../stocks/stock-trader.js) needs (`TIX`). The trader buys longs only: the short-selling

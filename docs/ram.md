@@ -36,7 +36,8 @@ too little of home free for a 17GB helper, so helpers that only tried home never
 wait a long time for a gap. When a helper (or a script [`../startup.js`](../startup.js) is starting) finds no room,
 it reserves its size on one server through [`../utils/ram-reserve.js`](../utils/ram-reserve.js) (port 34). The RAM pool in
 [`../utils/ram-pool.js`](../utils/ram-pool.js), which both the batcher and share-manager build from, leaves that RAM out,
-so no new workers start there and the room frees up as running ones finish. The server picked is the one big
+so no new workers start there and the room frees up as running ones finish. It also leaves out the hacknet servers the
+hash manager keeps (port 50, [`hacknet.md`](hacknet.md)): scripts there cost the server its hashes. The server picked is the one big
 enough with the most free RAM right now. A reservation lasts 5 minutes unless the script asks again, and is dropped
 as soon as it starts. A script that hands over to a bigger worker with `ns.spawn` (player-work-start.js) declares `needRam` in startup.js, so the room found and reserved is the worker's, not just its own. Tradeoffs: the reserved GB earns nothing until the script starts. Reading and rewriting the port is one synchronous
 step with no `await`, so two scripts cannot interleave and lose a reservation; keep it that way. Rejected: pausing the batcher or killing its

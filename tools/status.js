@@ -34,6 +34,7 @@ import { sleevesApiFromInfo } from "/utils/sleeves.js";
  *   port 36  Bladeburner state + lines (bladeburner/bb-manage.js and bb-pass.js, one-shots)
  *   port 40  sleeve summary            (sleeves/sleeve-manager.js, one-shot)
  *   port 48  corporation summary       (corp/corp-manager.js)
+ *   port 50  hacknet server summary    (hacknet/hash-manager.js)
  *   data/aug-plan.json   reset advice + rep rates, Red Pill rep/price and Daedalus invite needs
  *                        (buy-augs.js --plan, every 10 min via auto-reset.js)
  *   data/go-bonus.json   Go bonus history (go/go-bot.js)
@@ -45,7 +46,7 @@ const GOALS_PORT = 23;
 const CITY_PORT = 25;
 const STOCK_SUMMARY_PORT = 26;
 // Ports where mechanic managers post { time, title, script, lines }; add one per mechanic folder.
-const MECHANIC_PORTS = [28, 36, 40, 48];
+const MECHANIC_PORTS = [28, 36, 40, 48, 50];
 const PLAN_FILE = "data/aug-plan.json";
 const GO_FILE = "data/go-bonus.json";
 const REP_FILE = "data/status-rep.json";

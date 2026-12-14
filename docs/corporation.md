@@ -139,8 +139,9 @@ takes materials. Setup steps block cheaper spending until they are paid for.
   the stake's growth with the corporation (and the share price's confidence term, `sqrt(owned)`, falls as it is sold);
   selling on a timer ignores whether anything needs the money. Rejected: selling everything before the BitNode ends (the
   player's cash is lost with it). The stake's growth while held is counted by the discount above (the first version ignored it and sold the whole stake at one install).
-- **Rejected for now: issuing new shares, buy-backs, and hacknet hashes for corporation funds.** Issuing dilutes the
-  player's stake; buy-backs cost 1.1 x the price from the player's cash; hashes are a hacknet question.
+- **Rejected for now: issuing new shares and buy-backs.** Issuing dilutes the player's stake; buy-backs cost 1.1 x the
+  price from the player's cash. Hacknet hashes do go to corporation funds, from the hash manager while $1b beats selling
+  them ([`hacknet.md`](hacknet.md)); the corporation manager just sees more funds.
 - **Self-funded start below SF3.3 is slow.** $100b of the $150b goes on the two APIs, so the first division opens one city at
   a time from its own profit. Waiting for more of the player's cash doesn't help (it can't be moved into the corporation);
   SF3.3 is the fix, and the advice says so.

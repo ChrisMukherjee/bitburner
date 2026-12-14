@@ -114,7 +114,7 @@ keeps at most a quarter of home (up to 64GB) free for typed commands.
 
 The choices that depend on where you are in the game live in [`config.js`](config.js): which augment
 stats are worth buying, the reset rule, faction and company order, study target, city-faction
-groups, hacknet/server/stock spending stages and the stock trader's switches (`stocks`), how much income the home upgrades keep back, [`startup.js`](startup.js) stage thresholds and scripts to
+groups, hacknet/server/stock spending stages and the stock trader's switches (`stocks`), the hacknet server and hash settings (`hacknetHashes`), how much income the home upgrades keep back, [`startup.js`](startup.js) stage thresholds and scripts to
 skip, and the BitNode route for [`auto-destroy.js`](singularity/auto-destroy.js) (when the route is done, `bitnodeRouteAuto` is off (`autoroute off`) and `w0r1d_d43m0n` is ready, nothing is destroyed or backdoored: you get a sticky notice, and `next-bitnode <n>` ends the BitNode when you choose; alias above). The defaults suit a hacking run with no
 gang (for example BitNode 4).
 
@@ -187,7 +187,7 @@ Each folder's README lists its scripts with flags and RAM cost, and links its de
 | --- | --- |
 | [`hack/`](hack/README.md) | Multi-target JIT hack/grow/weaken batcher and its workers |
 | [`pserv/`](pserv/README.md) | Buys and upgrades purchased servers |
-| [`hacknet/`](hacknet/README.md) | Buys hacknet upgrades while they pay back fast enough |
+| [`hacknet/`](hacknet/README.md) | Buys hacknet nodes and upgrades while they pay back fast enough; with hacknet servers (BitNode 9, Source-File 9), also spends the hashes where they are worth most |
 | [`stocks/`](stocks/README.md) | Stock market trading |
 | [`contracts/`](contracts/README.md) | Finds and solves coding contracts |
 | [`share/`](share/README.md) | Shares spare RAM for faction rep during faction work |
@@ -261,6 +261,7 @@ Which scripts need which BitNode, Source-File or item is not decided per folder:
 | 46 | Grafting candidates ([`singularity/workers/graft-scan.js`](singularity/workers/graft-scan.js), for player-work.js) |
 | 47 | Combat training inputs: crime chances and the gym's hash bonus ([`singularity/workers/train-options.js`](singularity/workers/train-options.js), for player-work.js) |
 | 48 | Corporation summary for `status`, the planner's memory and what the player's shares would raise, read by the augment planner through [`utils/corp-shares.js`](utils/corp-shares.js) ([`corp/corp-manager.js`](corp/corp-manager.js)), 49 a corporation call worker's results ([`corp/workers/call.js`](corp/workers/call.js)) |
+| 50 | Hacknet server summary for `status`, and the hacknet servers whose RAM scripts leave alone ([`hacknet/hash-manager.js`](hacknet/hash-manager.js); read through [`utils/hacknet.js`](utils/hacknet.js) by the RAM pool, the helper starter and startup.js) |
 
 ## Conventions
 

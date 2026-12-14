@@ -2,6 +2,7 @@
 // @ts-check
 import { getAllServers } from "/utils/get-all-servers.js";
 import { reserveRoom, releaseRoom } from "/utils/ram-reserve.js";
+import { keptHacknetHosts } from "/utils/hacknet.js";
 
 // The player's own settings, copied along so loadConfig sees them on another server too.
 const USER_CONFIG_FILE = "data/config.json";
@@ -31,7 +32,9 @@ export function startHelperRam(ns, script, files, ramNeeded, ...args) {
 	const copies = [script, ...files];
 	for (const file of [USER_CONFIG_FILE, BITNODE_FILE, CHALLENGE_STATE_FILE]) if (ns.fileExists(file, "home")) copies.push(file);
 
-	const rooted = getAllServers(ns).filter((host) => host !== "home" && ns.hasRootAccess(host));
+	// Hacknet servers the hash manager keeps (utils/hacknet.js) are left out: scripts there cost their hashes.
+	const kept = keptHacknetHosts(ns);
+	const rooted = getAllServers(ns).filter((host) => host !== "home" && !kept.has(host) && ns.hasRootAccess(host));
 	const others = rooted
 		.filter((host) => host !== here)
 		.map((host) => ({ host, freeRam: ns.getServerMaxRam(host) - ns.getServerUsedRam(host) }))

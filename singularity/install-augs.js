@@ -4,10 +4,13 @@ import { loadConfig } from "/utils/config.js";
 import { requireApi } from "/utils/api-advice.js";
 import { singularityFromInfo } from "/utils/singularity.js";
 import { sleevesApiFromInfo } from "/utils/sleeves.js";
+import { hashServersFromInfo } from "/utils/hacknet.js";
 const PLAN_FILE = "data/aug-plan.json";
 const RESET_LOG = "data/reset-log.json"; // one line per install, for singularity/reset-log.js (tuning the reset rule)
 const RESET_LOG_KEEP = 40;
 const PLANNER = "singularity/buy-augs.js";
+// With Hacknet Servers: hashes don't survive an install, so first they go to corporation funds or cash (which the home buyers spend).
+const HASH_CASH_OUT = "hacknet/workers/cash-out.js";
 const PLAN_FRESH_MS = 5 * 60_000; // a plan this new (e.g. buy-augs.js just ran) is used as it is
 // Run with --once --spend-all just before installing: home upgrades survive an install, cash doesn't.
 const HOME_BUYERS = ["singularity/upgrade-home-ram.js", "singularity/upgrade-home-cores.js"];
@@ -28,7 +31,8 @@ const SLEEVE_LEFTOVER = "sleeves/sleeve-shop.js";
  * are affordable but not bought yet (run buy-augs.js first), and when nothing is bought.
  * --force skips the check (auto-reset.js passes it, since it has just decided and bought).
  *
- * Before installing it spends the cash that's left on home RAM, then home cores (both buyers
+ * With Hacknet Servers it first turns the hashes into corporation funds or cash (hacknet/workers/cash-out.js), since the
+ * install wipes them. Before installing it spends the cash that's left on home RAM, then home cores (both buyers
  * with --once --spend-all, about 7GB and 9GB), since home upgrades survive the install. Both stop at
  * the cap in homeUpgrades (a challenge), if one is set. Then (persistence.spendLeftover, on by default) what's
  * left goes into other things the install keeps (docs/install-persistence.md): the TIX and 4S Market Data TIX APIs
@@ -57,6 +61,9 @@ export async function main(ns) {
 		return;
 	}
 	if (!flags.force && !await resetAdvised(ns)) return;
+	if (hashServersFromInfo(resetInfo) && !await runAndWait(ns, HASH_CASH_OUT)) {
+		ns.tprint(`No room on home for ${HASH_CASH_OUT} (${ns.format.ram(ns.getScriptRam(HASH_CASH_OUT))}); the hashes are lost with the install.`);
+	}
 	if (!flags["keep-cash"]) {
 		for (const script of HOME_BUYERS) {
 			if (!await runAndWait(ns, script, "--once", "--spend-all")) {

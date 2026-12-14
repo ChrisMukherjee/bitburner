@@ -285,6 +285,20 @@ export const DEFAULTS = {
 		{ name: "established", minIncome: 1e7, reserve: 300e6, maxFraction: 0.10, maxPaybackSeconds: 5 * 60, minShareOfIncome: 0.01 },
 		{ name: "late", minIncome: 1e8, reserve: 1e9, maxFraction: 0.02, maxPaybackSeconds: 0, minShareOfIncome: 0.01 },
 	],
+	// Hacknet Servers (BitNode 9, or Source-File 9): hacknet/hash-manager.js, see docs/hacknet.md. It uses hacknetBuying's
+	// reserve and maxFraction for cash; its payback limit comes from the run instead of maxPaybackSeconds.
+	//   enabled           - kill switch: false leaves hacknet servers and hashes alone
+	//   paybackShare      - buy growth that pays back within this share of the time left in the run (servers are lost at the
+	//                       next install): 0.5 means it at least doubles its cost before then
+	//   minHorizonMinutes - the shortest "time left in the run" it assumes (a fresh run, or one past its usual length)
+	//   lendRam           - "auto": scripts may use a hacknet server's RAM only when they earn more per GB than its hashes;
+	//                       true: always; false: never
+	//   weights           - how much each use of hashes counts against selling them (1 = at the value worked out, 0 = never):
+	//                       money, corpFunds, contracts, maxMoney, bladeburnerRank, study, gym
+	hacknetHashes: {
+		enabled: true, paybackShare: 0.5, minHorizonMinutes: 60, lendRam: "auto",
+		weights: { money: 1, corpFunds: 1, contracts: 1, maxMoney: 1, bladeburnerRank: 1, study: 1, gym: 1 },
+	},
 	serverBuying: [
 		{ name: "early", minIncome: 0, reserve: 1e6, maxFraction: 0.75 },
 		{ name: "growing", minIncome: 1e5, reserve: 30e6, maxFraction: 0.50 },
@@ -361,6 +375,7 @@ export const DEFAULTS = {
 		force: [],
 		gates: {
 			"hacknet/hacknet-manager.js": ["HacknetNodeMoney"],
+			"hacknet/hash-manager.js": ["HacknetNodeMoney"],
 			"gang/gang-manager.js": ["GangSoftcap"],
 		},
 	},

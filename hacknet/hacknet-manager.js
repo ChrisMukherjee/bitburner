@@ -35,7 +35,7 @@ export async function main(ns) {
 
 	// Hacknet Servers make hashes, not money, so $ payback would be meaningless.
 	if (producesHashes(ns)) {
-		ns.print("[hacknet] nodes produce hashes, not money; this manager only handles money nodes.");
+		ns.print("[hacknet] nodes produce hashes, not money; hacknet/hash-manager.js handles hacknet servers.");
 		return;
 	}
 

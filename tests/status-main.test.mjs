@@ -186,11 +186,11 @@ test("a script with a ready check and no work yet is 'waiting for work', not 'st
 	const text = await run({ homeRam: 2048 });
 	const waiting = text.split("\n").find((line) => line.startsWith("Waiting for work:")) ?? "";
 	const stopped = text.split("\n").find((line) => line.startsWith("Stopped:")) ?? "";
-	// The darknet manager has a ready check (it needs DarkscapeNavigator.exe), the hacknet manager has none.
+	// The darknet manager has a ready check (it needs DarkscapeNavigator.exe), auto-destroy has none.
 	assert.match(waiting, /dnet-manager/, `a script with a ready check and no work is waiting:\n${text}`);
 	assert.doesNotMatch(stopped, /dnet-manager/, "...and is not reported as stopped");
-	assert.match(stopped, /hacknet-manager/, "a stage script with no ready check that isn't running is stopped");
-	assert.doesNotMatch(waiting, /hacknet-manager/);
+	assert.match(stopped, /auto-destroy/, "a stage script with no ready check that isn't running is stopped");
+	assert.doesNotMatch(waiting, /auto-destroy/);
 });
 
 const bb = { resetInfo: { ownedSF: new Map([[6, 1]]) } };

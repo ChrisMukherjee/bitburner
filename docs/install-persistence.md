@@ -16,7 +16,7 @@ Read from `src/Prestige.ts` (`prestigeAugmentation`, `prestigeSourceFile`) and t
 | Faction rep | turned into favor, rep back to 0; membership and invites end | favor gone too |
 | Company rep and jobs | turned into favor, rep back to 0; jobs end | gone |
 | Home RAM and cores | **kept** | back to the start |
-| Purchased servers, hacknet nodes and hashes | wiped | wiped |
+| Purchased servers, hacknet nodes and hashes | wiped (install-augs.js turns the hashes into corporation funds or cash first, [`hacknet.md`](hacknet.md)) | wiped |
 | Programs | wiped (BitFlume, augment programs and Formulas.exe with Source-File 5 come back) | wiped |
 | Stock market | shares wiped (the market starts again); **TIX and 4S access kept** | access lost |
 | Gang | **kept**: members, equipment, respect, land; ascension points x0.95 | gone |

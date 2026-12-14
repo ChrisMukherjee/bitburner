@@ -14,9 +14,11 @@ import { bladeburnerReady, bladeburnerRunning } from "/bladeburner/ready.js";
 import { sleevesReady } from "/sleeves/ready.js";
 import { corpReady } from "/corp/ready.js";
 import { pservReady } from "/pserv/ready.js";
+import { nodeManagerReady, hashManagerReady } from "/hacknet/ready.js";
 import { bitnodeMultsReady } from "/utils/sf5.js";
 import { batcherReady, hackIsWorthless } from "/hack/ready.js";
 import { bitnodeMults } from "/utils/bitnode-mults.js";
+import { keptHacknetHosts } from "/utils/hacknet.js";
 import { clearGates, homeRamReady, homeCoresReady, programsReady, backdoorReady, playerWorkReady, donateReady } from "/singularity/ready.js";
 
 // Every script startup.js runs, in priority order: earlier entries get RAM first.
@@ -66,6 +68,8 @@ export const SCRIPTS = [
 	// every corporation cycle the manager reads, plans and acts; every corporation call runs in one worker started with just the
 	// RAM its functions cost, so the manager itself stays small.
 	{ stage: "start", script: "corp/corp-manager.js", ready: corpReady },
+	// Hacknet Servers: buys and upgrades them by payback and spends their hashes where they are worth most (docs/hacknet.md).
+	{ stage: "start", script: "hacknet/hash-manager.js", ready: hashManagerReady },
 	// Bladeburner (BitNode 6/7 or Source-File 6/7): the manager decides the state every 3 minutes, the pass plays
 	// every 30 s while the state is "run"; player-work.js does the gym. One-shots, so their RAM is only held for a moment.
 	{ stage: "early", script: "bladeburner/bb-manage.js", oneShot: true, every: 180_000, ready: bladeburnerReady },
@@ -79,7 +83,9 @@ export const SCRIPTS = [
 	// Both keep $1m back for TOR and the port openers, so they buy nothing in the first minutes anyway.
 	// Exits once every server is maxed; not started again until the next run (startup clears port 33).
 	{ stage: "early", script: "pserv/pserv-manager.js", ready: pservReady },
-	{ stage: "early", script: "hacknet/hacknet-manager.js" },
+	// Hacknet Nodes make money; with Hacknet Servers (BitNode 9, or Source-File 9) they make hashes and the hash manager takes
+	// over from the start, since there hacknet is where the money comes from.
+	{ stage: "early", script: "hacknet/hacknet-manager.js", ready: nodeManagerReady },
 	// Destroys w0r1d_d43m0n once The Red Pill is installed and hacking/ports allow, then enters the next BitNode.
 	{ stage: "early", script: "singularity/auto-destroy.js" },
 	// Buys The Red Pill's rep with money once Daedalus has the favor for donations (otherwise it is ground by work).
@@ -246,7 +252,10 @@ export function runPass(ns, requested, state) {
 		state.restart = false;
 	}
 
-	const offHomeTotal = hosts.reduce((sum, host) => sum + ns.getServerMaxRam(host), 0);
+	// Hacknet servers whose hashes are worth more than their RAM (hacknet/hash-manager.js) get nothing placed on them.
+	const kept = keptHacknetHosts(ns);
+	const placeHosts = hosts.filter((host) => !kept.has(host));
+	const offHomeTotal = placeHosts.reduce((sum, host) => sum + ns.getServerMaxRam(host), 0);
 	let offHomeUsed = running
 		.filter((proc) => proc.host !== "home" && ourScripts.has(proc.filename))
 		.reduce((sum, proc) => sum + ns.getScriptRam(proc.filename, proc.host) * proc.threads, 0);
@@ -330,13 +339,13 @@ export function runPass(ns, requested, state) {
 		let triedOff = false;
 		if (heavy) {
 			triedOff = true;
-			host = placeOffHome(ns, entry.script, args, ram, hosts);
+			host = placeOffHome(ns, entry.script, args, ram, placeHosts);
 			if (host) offHomeUsed += ram;
 		}
 		if (!host && ram <= freeRam(ns, "home") && ns.exec(entry.script, "home", 1, ...args) !== 0) {
 			host = "home";
 		} else if (!host && mayLeave && !triedOff) {
-			host = placeOffHome(ns, entry.script, args, ram, hosts);
+			host = placeOffHome(ns, entry.script, args, ram, placeHosts);
 			if (host) offHomeUsed += ram;
 		}
 		if (!host && mayLeave) waiting ??= { label, ram };
@@ -358,7 +367,7 @@ export function runPass(ns, requested, state) {
 	// One reservation at a time, for the highest-priority script that is waiting, so the batcher
 	// gives up as little RAM as possible (utils/ram-reserve.js; the batcher's RAM pool leaves it out).
 	if (waiting) {
-		const held = reserveRoom(ns, RESERVE_KEY, waiting.ram, hosts);
+		const held = reserveRoom(ns, RESERVE_KEY, waiting.ram, placeHosts);
 		if (held && waiting.label !== state.reservedFor) ns.print(`[startup] keeping ${ns.format.ram(waiting.ram)} free on ${held} for ${waiting.label}`);
 		state.reservedFor = held ? waiting.label : null;
 	} else if (state.reservedFor) {

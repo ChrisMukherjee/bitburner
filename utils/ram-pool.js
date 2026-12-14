@@ -2,6 +2,7 @@
 /** @param {NS} ns **/
 // Shared view of free RAM across every rooted server, and all-or-nothing thread placement on it.
 import { reservedByHost } from "/utils/ram-reserve.js";
+import { keptHacknetHosts } from "/utils/hacknet.js";
 
 /**
  * Free RAM on every rooted server, biggest first with home last (so home is only used once
@@ -9,15 +10,17 @@ import { reservedByHost } from "/utils/ram-reserve.js";
  *   homeReservedRam - RAM on home that is never handed out
  *   minFreeRam      - servers with less free RAM than this are left out (use the smallest script's RAM)
  * RAM that a waiting script has reserved on a server (utils/ram-reserve.js, port 34) is left out too,
- * so the batcher and share-manager let it free up.
+ * so the batcher and share-manager let it free up. Hacknet servers the hash manager keeps (utils/hacknet.js: their hashes are
+ * worth more than the RAM) are left out altogether.
  * Returns { ramPool: [{ host, freeRam }], totalRam } where totalRam is usable RAM whether free or not.
  */
 export function buildRamPool(ns, servers, { homeReservedRam = 0, minFreeRam = 0 } = {}) {
 	const ramPool = [];
 	let totalRam = 0;
 	const reserved = reservedByHost(ns);
+	const kept = keptHacknetHosts(ns);
 	for (const server of servers) {
-		if (!ns.hasRootAccess(server)) continue;
+		if (kept.has(server) || !ns.hasRootAccess(server)) continue;
 		const maxRam = ns.getServerMaxRam(server);
 		if (maxRam <= 0) continue;
 		const reservedRam = server === "home" ? homeReservedRam : 0;
