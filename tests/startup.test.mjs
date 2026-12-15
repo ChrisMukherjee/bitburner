@@ -230,6 +230,7 @@ test("a big script falls back to home when no other server has room", (t) => {
 
 // --- a script too big for every server says so (Singularity RAM multiplier outside BitNode 4) ---
 import { noRoomLine } from "/startup.js";
+import { readReservations } from "/utils/ram-reserve.js";
 
 test("a script that fits some server is just 'no room yet'; one bigger than every server says why, with the Source-File 4 multiplier for a Singularity script", () => {
 	assert.equal(noRoomLine("a.js", "30GB", 30, "64GB", 64, null), "a.js (30GB)", "it will start when RAM frees up");
@@ -241,4 +242,40 @@ test("a script that fits some server is just 'no room yet'; one bigger than ever
 	const noMultiplier = noRoomLine("hack/batcher.js", "600GB", 600, "128GB", 128, null);
 	assert.doesNotMatch(noMultiplier, /Singularity/, "other scripts get no Singularity note");
 	assert.doesNotMatch(noRoomLine("singularity/x.js", "40GB", 40, "32GB", 32, { ramMultiplier: 1, level: 3 }), /Singularity calls/, "at 1x the multiplier is not the reason");
+});
+
+test("regression: a one-shot too big for every server doesn't starve the other one-shots (it never started, so it stayed the 'waited longest' and was picked first for ever)", (t) => {
+	const impossible = oneShots[1];
+	const play = (scriptRam) => {
+		const { game, pass, tick } = setup(t, { homeRam: 64, node: 4, sf4: SINGULARITY, scriptRam });
+		const ran = new Set();
+		for (let round = 0; round < 40; round++) {
+			pass();
+			for (const name of runningOneShots(game)) { ran.add(name); game.exit(name); }
+			tick(CONFIG.queueMs + 1);
+		}
+		t.mock.timers.reset();
+		return ran;
+	};
+	const baseline = play(() => 2);
+	const ran = play((script) => (script === impossible ? 5000 : 2));
+	assert.ok(baseline.has(impossible), "the premise: it runs when it fits");
+	assert.ok(!ran.has(impossible), `${impossible} cannot fit anywhere, so it never starts`);
+	const lost = [...baseline].filter((name) => name !== impossible && !ran.has(name));
+	assert.deepEqual(lost, [], "every other one-shot that runs without the oversized one still runs with it");
+});
+
+test("regression: room is kept free for the first script a server could hold, not for one bigger than every single server (that one found no server, and nothing else got a reservation)", (t) => {
+	const servers = { "pserv-0": { ram: 64 }, "pserv-1": { ram: 64 }, "pserv-2": { ram: 64 }, "pserv-3": { ram: 64 } };
+	const { game, pass } = setup(t, {
+		homeRam: 8, requested: "early", money: 1e9, servers,
+		// the batcher needs 100GB: more than any one server, within the share of the network scripts may take
+		scriptRam: (script) => (script === "hack/batcher.js" ? 100 : script === "pserv/pserv-manager.js" ? 30 : script === "filler.js" ? 40 : 2),
+	});
+	for (const host of Object.keys(servers)) { game.ns.scp("filler.js", host); game.ns.exec("filler.js", host); } // 24GB left on each: the 30GB script waits too
+	pass();
+	assert.ok(!game.names().includes("hack/batcher.js"), "the oversized script never starts");
+	const held = readReservations(game.ns)["startup.js"];
+	assert.ok(held, "a reservation is posted for the script that could fit");
+	assert.equal(held.ram, 30);
 });

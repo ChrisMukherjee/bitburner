@@ -271,10 +271,16 @@ export function runPass(ns, requested, state) {
 	// the one that waited longest goes first, so one that is always ready can't starve the rest.
 	const now = Date.now();
 	const shotRunning = running.some((proc) => SCRIPTS.some((entry) => entry.oneShot && entry.script === proc.filename));
-	const dueAll = wanted.filter((entry) => entry.oneShot &&
+	// A script bigger than every server it may use can't start until RAM is bought (a Singularity script outside BitNode 4 at
+	// SF4.1 or SF4.2, say). It must not be picked as "waited longest" over and over, or no other one-shot would ever run.
+	const largestOff = Math.max(0, ...placeHosts.map((host) => ns.getServerMaxRam(host)));
+	const neverFits = (entry) => Math.max(ns.getScriptRam(entry.script, "home"), entry.needRam ?? 0) > (entry.homeOnly ? homeRam : Math.max(homeRam, largestOff));
+	const dueBase = wanted.filter((entry) => entry.oneShot &&
 		!running.some((proc) => proc.filename === entry.script && sameArgs(proc.args, entry.args ?? [])) &&
 		now - (state.lastShot.get(shotLabel(entry)) ?? 0) >= (entry.every ?? 0) &&
 		(!entry.ready || entry.ready(ns, config)));
+	const stuck = new Set(dueBase.filter(neverFits));
+	const dueAll = dueBase.filter((entry) => !stuck.has(entry));
 	const due = shotRunning ? [] : dueAll;
 	const nextShot = due.sort((first, second) =>
 		(state.lastShot.get(shotLabel(first)) ?? 0) - (state.lastShot.get(shotLabel(second)) ?? 0) ||
@@ -317,6 +323,12 @@ export function runPass(ns, requested, state) {
 		}
 		if (daemon && !daemon.running && now - daemon.stoppedAt < daemon.wait) continue;
 
+		if (stuck.has(entry) && ns.fileExists(entry.script, "home")) {
+			const ramNeeded = Math.max(ns.getScriptRam(entry.script, "home"), entry.needRam ?? 0);
+			const biggest = entry.homeOnly ? homeRam : Math.max(homeRam, largestOff);
+			noRoom.push(noRoomLine(entry.script, ns.format.ram(ramNeeded), ramNeeded, ns.format.ram(biggest), biggest, needsSingularity(entry) ? state.sf4 : null));
+			continue;
+		}
 		if (entry.oneShot && entry !== nextShot) continue;
 		if (!ns.fileExists(entry.script, "home")) {
 			missing.push(entry.script);
@@ -348,7 +360,9 @@ export function runPass(ns, requested, state) {
 			host = placeOffHome(ns, entry.script, args, ram, placeHosts);
 			if (host) offHomeUsed += ram;
 		}
-		if (!host && mayLeave) waiting ??= { label, ram };
+		// Room is only kept free for a script some server could hold: reserveRoom finds none for a bigger one, and the first
+		// waiting script is the only one that gets a reservation.
+		if (!host && mayLeave && ram <= largestOff) waiting ??= { label, ram };
 		if (!host) {
 			const largest = Math.max(homeRam, ...placeHosts.map((host) => ns.getServerMaxRam(host)));
 			noRoom.push(noRoomLine(entry.script, ns.format.ram(ram), ram, ns.format.ram(largest), largest, needsSingularity(entry) ? state.sf4 : null));

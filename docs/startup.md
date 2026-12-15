@@ -59,6 +59,12 @@
   What each script needs (SF4, SF2, Formulas ...) is the `Requires` column of its folder README; startup.js only
   repeats that in code through the ready checks. It also runs [`../tools/api-advice.js`](../tools/api-advice.js) every 10
   minutes, which says once per BitNode run what is missing and what to do about it ([`api-advice.md`](api-advice.md)).
+- **A script bigger than every server waits without blocking the rest.** Outside BitNode 4 Singularity calls cost 16x RAM at
+  SF4.1 and 4x at SF4.2 ([`ram.md`](ram.md)), so `player-work.js` is over 400GB at SF4.1. Startup only execs a script that fits
+  a server's free RAM, so nothing fails or spins; but a one-shot that never fits used to stay "waited longest" for ever and
+  starve every other one-shot, and a waiting script too big for any one server took the single room reservation. Now a script
+  bigger than home (or any single rooted server, unless `homeOnly`) is reported as "bigger than every server" (with the
+  multiplier and how Source-File 4 level 3 ends it) and skipped when picking the next one-shot and the reservation.
 - **`restartOnNewArgs`** swaps a running copy when the args change (for example the Go bot's opponent per
   stage), so two copies never fight over the same thing.
 
