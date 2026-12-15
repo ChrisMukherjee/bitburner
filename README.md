@@ -219,6 +219,7 @@ Which scripts need which BitNode, Source-File or item is not decided per folder:
 | `SF10` | Sleeve API: BitNode 10, or Source-File 10 (buying sleeves and memory only works inside BitNode 10) | [`utils/sleeves.js`](utils/sleeves.js) |
 | `SF6/7` | Bladeburner API: BitNode 6 or 7, or Source-File 6 or 7 | [`utils/bladeburner.js`](utils/bladeburner.js) |
 | `SF3` | Corporation API: BitNode 3, or Source-File 3 (a corporation is free on seed money in BitNode 3 and $150b elsewhere; the Office and Warehouse APIs come with it in BitNode 3 or at SF3.3) | [`utils/corporation.js`](utils/corporation.js) |
+| `SF9` | Hacknet Servers (hashes instead of Hacknet Nodes): BitNode 9, or Source-File 9, unless the BitNode's advanced options turn them off | `hashServersFromInfo` in [`utils/hacknet.js`](utils/hacknet.js) |
 | `SF5` | BitNode multipliers: BitNode 5, or Source-File 5 (also gives Formulas.exe and the Intelligence stat) | [`utils/sf5.js`](utils/sf5.js) |
 | `SF14.2` | IPvGO cheat API (`ns.go.cheat`): Source-File 14 level 2 | `ns.go.getCheatSuccessChance()` in [`go/anticheat.js`](go/anticheat.js) |
 | `Formulas` | `Formulas.exe` on home | `ns.fileExists("Formulas.exe", "home")` |
@@ -261,7 +262,6 @@ Which scripts need which BitNode, Source-File or item is not decided per folder:
 | 46 | Grafting candidates ([`singularity/workers/graft-scan.js`](singularity/workers/graft-scan.js), for player-work.js) |
 | 47 | Combat training inputs: crime chances and the gym's hash bonus ([`singularity/workers/train-options.js`](singularity/workers/train-options.js), for player-work.js) |
 | 48 | Corporation summary for `status`, the planner's memory and what the player's shares would raise, read by the augment planner through [`utils/corp-shares.js`](utils/corp-shares.js) ([`corp/corp-manager.js`](corp/corp-manager.js)), 49 a corporation call worker's results ([`corp/workers/call.js`](corp/workers/call.js)) |
-| 49 | Corporation call worker results ([`corp/workers/call.js`](corp/workers/call.js), read by the manager) |
 | 50 | Hacknet server summary for `status`, and the hacknet servers whose RAM scripts leave alone ([`hacknet/hash-manager.js`](hacknet/hash-manager.js); read through [`utils/hacknet.js`](utils/hacknet.js) by the RAM pool, the helper starter and startup.js) |
 
 ## Conventions

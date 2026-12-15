@@ -123,6 +123,16 @@ check that the test fails when its rule breaks, and on a script before trusting 
   not the win-chance figure.
 - RAM is not checked by the tests. The offline port of the game's RAM check needs the game's source and npm packages, so
   it stays a separate tool.
+- **Docs drift guards** ([`../tests/docs-drift.test.mjs`](../tests/docs-drift.test.mjs)): a change that skips the docs
+  fails `npm test`. The tests README must have a row for every test file (and none for a missing one); the README ports
+  table and [`NETSCRIPT.md`](NETSCRIPT.md)'s port list must match each other and the ports the scripts use (`const X_PORT = n`
+  constants and literal ports in port calls); backticked settings in any doc (`status.routeProgress`) must exist in
+  `DEFAULTS`, a doc's "(default on)" claim must match, and every top-level setting must be named in some doc; every
+  `Requires` tag in a folder README must be in the root legend. They read the files, not the game, so they cost nothing
+  to run. What they cannot check, they leave to the person making the change: README RAM figures (above).
+- **RAM figures in the READMEs** are checked by hand with the offline calculator (`node calc.mjs <repo> <script.js>`, set up as
+  in its HOWTO). Libraries list the RAM they add (the calculator's figure minus the 1.6GB base); scripts with Singularity
+  calls list the SF4.3 figure with SF4.1 and SF4.2 in brackets.
 
 **Rejected:** Jest or Vitest (an npm dependency and config for what Node already does); copying logic into test-only
 modules (the tests would check a copy, not the synced script); end-to-end runs against the game (the Remote API can't
@@ -179,7 +189,7 @@ promoters), `corp-manager.js` 36 % to 46 % of 28 (the milestone notifications). 
 that only matter past the bribe valuation or in rare restarts, which the four-hour simulator does not reach; a run that long
 for each case would cost minutes per mutation check. No script bug turned up.
 
-**Current state:** about 1,141 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
+**Current state:** about 1,148 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
 step, home-upgrade hold, Daedalus and Bladeburner settings, batcher thread math, landing order and prep with and without
 Formulas.exe, RAM pool and RAM reservations, the income rate and spending policy, the batcher's main loop in a hacking simulator, startup.js stages and one-shots, gym and study
 choice, player-work's passes in a player simulator, income curve, augment filter, BitNode route,
