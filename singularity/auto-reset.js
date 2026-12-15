@@ -1,6 +1,7 @@
 // Design: docs/aug-reset.md
 // @ts-check
 import { notify } from "/utils/notify.js";
+import { getAllServers } from "/utils/get-all-servers.js";
 import { loadConfig } from "/utils/config.js";
 import { sleeveHoldsReset } from "/utils/sleeve-hold.js";
 const RED_PILL = "The Red Pill";
@@ -107,7 +108,7 @@ export async function resetNow(ns, plan) {
 		if (proc.pid !== ns.pid) ns.kill(proc.pid);
 	}
 	// A stock trader left running elsewhere would buy back in after the sell-off.
-	for (const host of allServers(ns)) {
+	for (const host of getAllServers(ns)) {
 		for (const proc of ns.ps(host)) if (proc.filename === CONFIG.stockTrader) ns.kill(proc.pid);
 	}
 	if (ns.fileExists(CONFIG.stockTrader, "home") && !await runAndWait(ns, CONFIG.stockTrader, "--liquidate", "--no-buy-tix")) {
@@ -149,13 +150,6 @@ function giveUp(ns, why) {
 	notify(ns, TAG, `Not installing: ${why}. Restarting ${CONFIG.afterReset}; no new reset attempt for ${CONFIG.retryMinutes} min.`, "error", true);
 	if (ns.exec(CONFIG.afterReset, "home", 1) === 0) notify(ns, TAG, `couldn't start ${CONFIG.afterReset}; run it by hand.`, "error", true);
 	return false;
-}
-
-/** Every server reachable from home (purchased ones included). */
-function allServers(ns) {
-	const seen = new Set(["home"]);
-	for (const host of seen) for (const next of ns.scan(host)) seen.add(next);
-	return [...seen];
 }
 
 /** Runs a script on home and waits for it to finish. False if it couldn't start. */
