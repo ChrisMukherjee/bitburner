@@ -60,7 +60,7 @@ class SimEnd extends Error {}
  * @param {Record<string, string>} [options.files] e.g. data/config.json
  * @param {number} [options.demand]        product sales scale (higher: products sell at a higher price)
  */
-export function corpSim({ node = 3, sourceFiles = [], money = 1e6, ram = 2048, files = {}, demand = 1 } = {}) {
+export function corpSim({ node = 3, sourceFiles = [], money = 1e6, ram = 2048, files = {}, demand = 1, unrootedRam = 0 } = {}) {
 	let now = 1_000_000;
 	let end = Infinity;
 	let state = 0;
@@ -541,9 +541,9 @@ export function corpSim({ node = 3, sourceFiles = [], money = 1e6, ram = 2048, f
 			getFunctionRamCost: (name) => corpRamCost(name),
 			getScriptRam: () => 1.6,
 			getHostname: () => "home",
-			scan: () => [],
-			hasRootAccess: () => true,
-			getServerMaxRam: () => sim.maxRam,
+			scan: (host) => (unrootedRam && host === "home" ? ["locked"] : []),   // unrootedRam: one server without root access and that much RAM
+			hasRootAccess: (host) => host !== "locked",
+			getServerMaxRam: (host) => (host === "locked" ? unrootedRam : sim.maxRam),
 			getServerUsedRam: () => 0,
 			getServerMoneyAvailable: () => sim.player.money,
 			getPlayer: () => ({ money: sim.player.money, factions: sim.player.factions }),
@@ -569,6 +569,7 @@ export function corpSim({ node = 3, sourceFiles = [], money = 1e6, ram = 2048, f
 		},
 	});
 	sim.ns = ns;
+	sim.api = api;   // the game's corporation calls the workers run: a test can replace one to make it refuse
 	/** Runs `main` for `ms` of simulated time (Date.now follows the simulated clock). */
 	sim.run = async (main, ms) => {
 		end = now + ms;

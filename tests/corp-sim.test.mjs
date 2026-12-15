@@ -129,3 +129,50 @@ test("a restart keeps the planner's memory from the summary port (the round's st
 	if (after.round === before.round) assert.equal(after.roundStart, before.roundStart, "the same round keeps its start time");
 	assert.ok(after.offers.some((entry) => before.offers.some((old) => old.t === entry.t)) || after.round !== before.round, "the offer history carried over");
 });
+
+test("a refused createCorporation: no 'created' toast, a line saying why, and no corporation", async () => {
+	const sim = corpSim({ node: 3 });
+	sim.api.createCorporation = () => false; // the game answers false when it won't create one
+	await sim.run(main, 10 * MIN);
+	assert.equal(sim.corp, null);
+	assert.deepEqual(sim.ns.toasts.filter((line) => /created/.test(line)), [], "nothing was created, so nothing to announce");
+	assert.ok(sim.ns.logs.some((line) => /couldn't create the corporation/.test(line)));
+});
+
+test("a refused investment offer: the failure is logged with its error, and the 'accepted' toast waits for a call the game took", async () => {
+	const sim = corpSim({ node: 3 });
+	const real = sim.api.acceptInvestmentOffer;
+	let refusals = 0;
+	sim.api.acceptInvestmentOffer = () => {
+		if (refusals++ < 2) throw new Error("offer withdrawn");
+		return real();
+	};
+	await sim.run(main, 2 * HOUR);
+	assert.ok(refusals > 2, "premise: the offer was tried more than twice");
+	assert.ok(sim.ns.logs.some((line) => /acceptInvestmentOffer\(\) failed: offer withdrawn/.test(line)), "the refusal is logged with the game's error");
+	assert.ok(!sim.ns.logs.some((line) => /failed: undefined/.test(line)), "calls the game took are not reported as failures");
+	const accepted = sim.ns.toasts.filter((line) => /accepted the round 1 investment/.test(line));
+	assert.equal(accepted.length, 1, "announced once, for the call that worked");
+	assert.equal(sim.events.filter((event) => event.what === "accepted round 1").length, 1);
+});
+
+test("every pass reads the corporation right after its START state (fresh financials), not at whatever state comes first", async () => {
+	const sim = corpSim({ node: 3 });
+	let last = "";
+	const next = sim.ns.corporation.nextUpdate;
+	sim.ns.corporation.nextUpdate = async () => (last = await next());
+	const read = sim.api.getCorporation;
+	const seen = [];
+	sim.api.getCorporation = (...args) => { seen.push(last); return read(...args); };
+	await sim.run(main, 30 * MIN);
+	assert.ok(seen.length > 3, "premise: the corporation was read");
+	assert.ok(seen.every((state) => state === "START"), `read at ${[...new Set(seen)]}`);
+});
+
+test("a server without root access does not count as free RAM: a 64GB home next to a huge locked server still fits every batch", async () => {
+	const sim = corpSim({ node: 3, ram: 64, unrootedRam: 1e6 });
+	await sim.run(main, 1 * HOUR);
+	assert.equal(sim.ramErrors, 0);
+	assert.ok(sim.workers.every((worker) => worker.ram <= 64), `largest worker ${Math.max(...sim.workers.map((worker) => worker.ram))}GB`);
+	assert.ok(sim.events.some((event) => event.what === "accepted round 2"), "and the corporation still gets through round 2");
+});

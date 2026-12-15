@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bladeburnerSim, START } from "./support/fake-bladeburner.mjs";
 import { main as play } from "/bladeburner/bb-pass.js";
-import { main as eta } from "/bladeburner/node-eta.js";
+import { main as eta, pickRoute } from "/bladeburner/node-eta.js";
 import { postBladeburner } from "/bladeburner/state.js";
 
 const port = (sim) => sim.ns.portJson(36);
@@ -389,4 +389,50 @@ test("with no server big enough for the worker the pass says it is waiting and l
 	sim.noCatalogRoom = false;
 	await sim.etaRuns(eta, 1);
 	assert.match(report(sim), /Red Pill:/, "the next pass, with room, makes the estimate");
+});
+
+test("a history of 3+ runs whose multipliers barely differ is 'not measured yet', not an unusable fit (the fit has no slope to show)", async () => {
+	const flat = [1, 1.05, 1.1, 1.15].map((mult, i) => ({ stamp: `f${i}`, t: i, mult, income: 1e7 * mult }));
+	const sim = world({ files: { "data/node-eta-history.json": JSON.stringify(flat) } });
+	const text = await sim.etaRuns(eta, 1);
+	assert.match(text, /Confidence: low, income growth with the multiplier is not measured yet/);
+	assert.doesNotMatch(text, /not usable/);
+});
+
+test("the 'route not committed yet' line is for a pick with no live readings and no first-guess commit, and only then", async () => {
+	const guess = world();
+	assert.match(await guess.etaRuns(eta, 1), /Route not committed yet: Bladeburner has no live readings/);
+	const prior = world({ files: nodeFiles(6, HARSH) });
+	assert.doesNotMatch(await prior.etaRuns(eta, 3, 2 * MIN), /Route not committed yet/, "committed from the first guess: nothing is waiting");
+	const live = world({ post: {} });
+	await live.passes(play, 70);
+	assert.doesNotMatch(await live.etaRuns(eta, 4, 5 * MIN), /Route not committed yet/, "live readings: committed");
+});
+
+test("pickRoute: a route with no estimate loses to one that has one; with neither, hacking if it can be modelled, else combat", () => {
+	assert.equal(pickRoute(Infinity, 300, { hasHack: true }), "combat", "hacking has no estimate");
+	assert.equal(pickRoute(300, Infinity, { hasHack: false }), "hacking", "Bladeburner has no estimate");
+	assert.equal(pickRoute(Infinity, Infinity, { hasHack: true }), "hacking");
+	assert.equal(pickRoute(Infinity, Infinity, { hasHack: false }), "combat");
+});
+
+test("the history keeps the run's best hacking exp rate: a lower rate later in the run does not replace it, a higher one does", async () => {
+	const sim = world();
+	const entry = (expRate) => JSON.stringify([{ stamp: String(sim.resetAt), t: 0, mult: 1, income: 5e7, expRate }]);
+	sim.ns.files["data/node-eta-history.json"] = entry(1e9);
+	await sim.etaRuns(eta, 3, 2 * MIN);
+	assert.equal(history(sim)[0].expRate, 1e9, "the measured rate is far lower than the stored peak");
+	const lower = world();
+	lower.ns.files["data/node-eta-history.json"] = JSON.stringify([{ stamp: String(lower.resetAt), t: 0, mult: 1, income: 5e7, expRate: 1e-6 }]);
+	await lower.etaRuns(eta, 3, 2 * MIN);
+	assert.ok(history(lower)[0].expRate > 1e-6, "a higher measured rate becomes the run's peak");
+});
+
+test("the hacking route stays modelled while either the Red Pill is not installed or the level is short, not only when both hold", async () => {
+	const levelOnly = world({ route: { server: { requiredHackingSkill: 200 } } }); // level 242 reached, Red Pill not installed
+	await levelOnly.etaRuns(eta, 3, 2 * MIN);
+	assert.match(report(levelOnly), /^Hacking, /m, "Red Pill missing: the route still has to buy and install it");
+	const pillOnly = world({ route: { owned: ["NeuroFlux Governor", "The Red Pill"] } }); // installed, level 242 of 400
+	await pillOnly.etaRuns(eta, 3, 2 * MIN);
+	assert.match(report(pillOnly), /^Hacking, /m, "level short: the route still has to reach it");
 });

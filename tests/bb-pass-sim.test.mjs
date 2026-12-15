@@ -393,6 +393,32 @@ test("when the Black Op waits for rank, the wait is priced at the best safe acti
 	assert.ok(sim.started[0].name === "Operation Typhoon" || new RegExp(`~${hours.toFixed(1)} h`).test(why), `started ${sim.started[0].name}; ${why}`);
 });
 
+const costSecs = (sim) => Number(/costs about (\d+) s of rank/.exec(sim.ns.portJson(36).lines.join("\n"))?.[1]);
+
+test("the rank wait is priced at the best safe action that still has counts: not an unsafe one, not one with no counts left", async () => {
+	const base = { rank: 2500, blackOps: BLACK_OPS, blackOpChance: 0.3 };
+	const only = bladeburnerSim({ ...base, actions: { Tracking: { count: 500 } } });
+	await only.passes(play, 1);
+	assert.ok(costSecs(only) > 0, `premise: the pass prices the wait (${only.ns.portJson(36).lines.join(" | ")})`);
+	// Raid is the fastest earner but unsafe (30 %); Retirement has no count left. Neither may change the price.
+	const noisy = bladeburnerSim({ ...base, actions: { Tracking: { count: 500 }, Raid: { chance: 0.3, count: 500 }, Retirement: { count: 0, gain: 50 } } });
+	await noisy.passes(play, 1);
+	assert.equal(costSecs(noisy), costSecs(only), "an unsafe action or one without counts is not what the player's time earns");
+	// and the price follows the safe action that does have counts: a slower one costs more seconds of rank
+	const slow = bladeburnerSim({ ...base, actions: { Tracking: { count: 500, gain: 0.2 } } });
+	await slow.passes(play, 1);
+	assert.notEqual(costSecs(slow), costSecs(only), "a slower safe action makes the wait cost more");
+});
+
+test("regression: no safe action at all (some used up, the rest unsafe): the time is not free, so no free share and no recruiting for it", async () => {
+	const sim = bladeburnerSim({ rank: 10, actions: { ...allChance(0.1), Tracking: { chance: 0.1, count: 0 } } });
+	await sim.passes(play, 3);
+	assert.equal(port(sim).freeShare, 0, "an unsafe action with counts and a used-up one is not a safe action's counts run out");
+	const mixed = bladeburnerSim({ rank: 10, actions: noCounts(...Object.keys(ACTION_TABLE)) });
+	await mixed.passes(play, 3);
+	assert.ok(port(mixed).freeShare > 0, "premise: every safe action used up IS free time");
+});
+
 test("every action with a count left but nothing safe and wide estimates: analyse before spending counts on a guess", async () => {
 	const sim = bladeburnerSim({ rank: 10, spread: 0.2, actions: allChance(0.5) });
 	await sim.passes(play, 1);

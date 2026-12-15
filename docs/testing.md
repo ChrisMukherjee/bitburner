@@ -202,7 +202,7 @@ Follow-up: `bladeburner/node-eta.js` reads the run-constant augmentation facts t
 
 Port reads: `utils/ports.js` (`peekJson`, `peekFresh`) is the one guarded reader for new code and for the managers that had their own copies (`sleeves/sleeve-manager.js`, `tools/status.js`, `hacknet/hash-manager.js`, `corp/corp-manager.js`, `go/go-plan.js`, `singularity/join-factions.js`, `singularity/buy-augs.js`); `utils/stock-value.js` replaces three identical `stockValue` copies. RAM figures checked unchanged for every touched script.
 
-Startup gating (SF4.1/SF4.2 check): `startup.js` never launches a script that does not fit, but an oversized one-shot starved the other one-shots and an oversized waiting script took the only room reservation; both fixed, with regression tests in `tests/startup.test.mjs`.\n\n**Current state:** about 1,168 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
+Startup gating (SF4.1/SF4.2 check): `startup.js` never launches a script that does not fit, but an oversized one-shot starved the other one-shots and an oversized waiting script took the only room reservation; both fixed, with regression tests in `tests/startup.test.mjs`.\n\n**Current state:** about 1,179 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
 step, home-upgrade hold, Daedalus and Bladeburner settings, batcher thread math, landing order and prep with and without
 Formulas.exe, RAM pool and RAM reservations, the income rate and spending policy, the batcher's main loop in a hacking simulator, startup.js stages and one-shots, gym and study
 choice, player-work's passes in a player simulator, income curve, augment filter, BitNode route,
