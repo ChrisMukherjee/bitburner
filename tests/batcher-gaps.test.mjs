@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeNs } from "./support/fake-ns.mjs";
 import { hackingSim } from "./support/fake-hacking.mjs";
-import { main, CONFIG, makePlan, pickPlan, batchRamMs, stepTarget, newTargetState, measureTargets, prepWave } from "/hack/batcher.js";
+import { main, CONFIG, makePlan, pickPlan, placeOp, batchRamMs, stepTarget, newTargetState, measureTargets, prepWave } from "/hack/batcher.js";
 
 const MIN = 60_000;
 const SCRIPT_RAM = { hack: 1.7, grow: 1.75, weaken: 1.75 };
@@ -247,4 +247,41 @@ test("prepWave without Formulas sizes the grow wave from the measured grow rate,
 	const expected = Math.ceil(400 * Math.log(2) * CONFIG.growSafety);
 	assert.equal(grow.threads, expected, "grow threads for doubling the money");
 	assert.equal(weaken.threads, Math.ceil(expected * CONFIG.growSecurityPerThread / 0.05) + 1, "weaken covers the grow's security");
+});
+
+test("workers are copied once to each rooted server, never to home or to a server without root", async () => {
+	const sim = hackingSim({ homeRam: 64, servers: { joesguns: { ...JOESGUNS, ram: 16 }, pserv: { ram: 128 }, locked: { ram: 64, root: false } } });
+	sim.ns.nuke = () => false; // the ports can't be opened: `locked` stays without root
+	await sim.run(main, MIN);
+	const hosts = sim.ns.called("scp").map((args) => args[1]).sort();
+	assert.deepEqual(hosts, ["joesguns", "pserv"], "each rooted server once over many ticks, no home, no locked");
+});
+
+test("stepTarget tracks the worst money and security of a target only while it is batching", () => {
+	const dipped = fakeNs({ overrides: {
+		getServerMinSecurityLevel: () => 5, getServerSecurityLevel: () => 8, getServerRequiredHackingLevel: () => 100,
+		getServerMaxMoney: () => 1e9, getServerMoneyAvailable: () => 6e8,
+		getHackTime: () => TIMES.hack, getGrowTime: () => TIMES.grow, getWeakenTime: () => TIMES.weaken,
+	} });
+	const batching = newTargetState();
+	batching.mode = "batch";
+	stepTarget(dipped, TARGET, batching, 1, [], SCRIPT_RAM, 2000, 0, planCtx());
+	assert.equal(batching.minMoneyPercent, 60, "batching: lowest money share seen");
+	assert.equal(batching.maxSecurityAboveMin, 3, "batching: worst security above min seen");
+	const prepping = newTargetState();
+	const before = { money: prepping.minMoneyPercent, security: prepping.maxSecurityAboveMin };
+	stepTarget(dipped, TARGET, prepping, 1, [], SCRIPT_RAM, 2000, 0, planCtx());
+	assert.deepEqual({ money: prepping.minMoneyPercent, security: prepping.maxSecurityAboveMin }, before, "prep waves are not batch dips");
+});
+
+test("placeOp: a grow goes whole on home only when home has the RAM; with no home in the pool, or too little, it is spread over the pool", () => {
+	const grow = { type: "grow", threads: 100 };
+	const noHome = [{ host: "pserv", freeRam: 1000 }];
+	assert.deepEqual(placeOp(noHome, grow, SCRIPT_RAM, 2).map((part) => part.host), ["pserv"]);
+	const tinyHome = [{ host: "pserv", freeRam: 1000 }, { host: "home", freeRam: 10 }]; // home last, as buildRamPool orders it
+	const placed = placeOp(tinyHome, grow, SCRIPT_RAM, 2);
+	assert.ok(placed && placed.every((part) => part.host === "pserv"), "home is too small for 50 threads");
+	assert.equal(tinyHome[1].freeRam, 10, "home's RAM is untouched");
+	const roomyHome = [{ host: "pserv", freeRam: 1000 }, { host: "home", freeRam: 1000 }];
+	assert.deepEqual(placeOp(roomyHome, grow, SCRIPT_RAM, 2).map((part) => [part.host, part.threads]), [["home", 50]]);
 });
