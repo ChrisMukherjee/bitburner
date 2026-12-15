@@ -261,6 +261,7 @@ Which scripts need which BitNode, Source-File or item is not decided per folder:
 | 46 | Grafting candidates ([`singularity/workers/graft-scan.js`](singularity/workers/graft-scan.js), for player-work.js) |
 | 47 | Combat training inputs: crime chances and the gym's hash bonus ([`singularity/workers/train-options.js`](singularity/workers/train-options.js), for player-work.js) |
 | 48 | Corporation summary for `status`, the planner's memory and what the player's shares would raise, read by the augment planner through [`utils/corp-shares.js`](utils/corp-shares.js) ([`corp/corp-manager.js`](corp/corp-manager.js)), 49 a corporation call worker's results ([`corp/workers/call.js`](corp/workers/call.js)) |
+| 49 | Corporation call worker results ([`corp/workers/call.js`](corp/workers/call.js), read by the manager) |
 | 50 | Hacknet server summary for `status`, and the hacknet servers whose RAM scripts leave alone ([`hacknet/hash-manager.js`](hacknet/hash-manager.js); read through [`utils/hacknet.js`](utils/hacknet.js) by the RAM pool, the helper starter and startup.js) |
 
 ## Conventions

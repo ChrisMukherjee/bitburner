@@ -1,4 +1,5 @@
 // Design: docs/aug-reset.md
+// @ts-check
 // Run by hand: a readable table of EVERY augmentation across ALL factions, from live game state: who sells it, price, rep
 // needed, rep time at the game's rep formula for your skills, what it does, its value under the current settings, and what the
 // planner does with it (and why). Written to data/aug-dataset.txt (`cat data/aug-dataset.txt`); also printed with --print.
@@ -65,7 +66,7 @@ export async function main(ns) {
     };
     const factionNames = [...new Set([...ALL_FACTIONS, ...joined])];
     const fac = {};   // name -> { joined, rep, favor, rate, need: [unmet], invited }
-    for (const f of factionNames) {
+    for (const f of /** @type {any[]} */ (factionNames)) {
         const isJoined = joined.has(f);
         let need = [];
         if (!isJoined) { try { need = sing.getFactionInviteRequirements(f).flatMap(unmet); } catch { need = ["requirements unreadable"]; } }
@@ -77,7 +78,7 @@ export async function main(ns) {
     // One row per augmentation
     const rows = new Map();
     for (const f of factionNames) {
-        let list = []; try { list = sing.getAugmentationsFromFaction(f); } catch { continue; }
+        let list = []; try { list = sing.getAugmentationsFromFaction(/** @type {any} */ (f)); } catch { continue; }
         for (const a of list) {
             let r = rows.get(a);
             if (!r) {

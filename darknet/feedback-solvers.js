@@ -1,3 +1,4 @@
+// @ts-check
 // Solvers for server models that answer each wrong attempt with feedback we can learn from (plus Pr0verFl0, solved by one
 // overflow guess, and OpenWebAccessPoint, read from captured packets). So far: DeepGreen (Mastermind:
 // each wrong attempt replies "exact,misplaced") and the Factori-Os model ("The password is divisible by 1 ;)"). The password is a product
@@ -8,9 +9,9 @@
 // The game answers a wrong guess with only "Unauthorized" and writes the reply into the server's log, so every guess whose
 // reply matters goes through loginReply (heartbleed.js), which reads it back from there.
 
-import { login } from "darknet/auth.js";
-import { readLogs, parseMastermindReply, MAX_LOGS, loginReply } from "darknet/heartbleed.js";
-import { fitsDetails } from "darknet/hint-interpreter.js";
+import { login } from "/darknet/auth.js";
+import { readLogs, parseMastermindReply, MAX_LOGS, loginReply } from "/darknet/heartbleed.js";
+import { fitsDetails } from "/darknet/hint-interpreter.js";
 
 export const FACTORIOS_MODEL = "Factori-Os";
 export const DEEPGREEN_MODEL = "DeepGreen";

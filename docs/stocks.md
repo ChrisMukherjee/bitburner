@@ -71,6 +71,7 @@ The rules below follow from this, so it is written down once:
   home, so it still can't run on the 8GB a BitNode starts with; below 64GB nothing here earns until home grows.
   See [`bitnode-mults.md`](bitnode-mults.md).
 - Every switch above is `stocks` in [`../config.js`](../config.js) (all true); a player turns one off in `data/config.json`.
+- How much cash the trader may spend at each income stage (cash kept back, share of the rest it may use) is `stockTrading` in the same file, one row per stage like `serverBuying`.
 
 ## Measuring it
 

@@ -1,3 +1,4 @@
+// @ts-check
 import { notify } from "/utils/notify.js";
 import { findPath } from "/utils/find-path.js";
 import { CONTRACT_PORT } from "/contracts/config.js";
@@ -9,7 +10,7 @@ import { CONTRACT_PORT } from "/contracts/config.js";
 
 export async function main(ns) {
   ns.disableLog("ALL");
-  const contracts = JSON.parse(ns.args[0] ?? "[]");
+  const contracts = JSON.parse(/** @type {string} */ (ns.args[0] ?? "[]"));
   let solvedCount = 0;
 
   for (const [server, file] of contracts) {
@@ -497,6 +498,7 @@ function shortestPathGrid(grid) {
   const rows = grid.length;
   const cols = grid[0].length;
   if (grid[0][0] === 1 || grid[rows - 1][cols - 1] === 1) return "";
+  /** @type {any[][]} */
   const moves = [[-1, 0, "U"], [1, 0, "D"], [0, -1, "L"], [0, 1, "R"]];
   const from = grid.map((line) => line.map(() => null));
   from[0][0] = "";

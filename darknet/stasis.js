@@ -1,4 +1,5 @@
-import { REPORT_PORT } from "darknet/config.js";
+// @ts-check
+import { REPORT_PORT } from "/darknet/config.js";
 
 /** @param {NS} ns */
 // One-shot on the server it runs on. With no args it applies a stasis link (if there's a free slot under

@@ -1,16 +1,17 @@
 // Design: docs/darknet.md
-import { candidatePasswords, fitsDetails, SORTED_ECHO_MODEL } from "darknet/hint-interpreter.js";
-import { MASTERMIND_MAX_LENGTH, FACTORIOS_MODEL, DEEPGREEN_MODEL, OVERFLOW_MODEL, PACKET_SNIFFER_MODEL, GUESS_NUMBER_MODEL, NIL_MODEL, solveNil, solveNumberGuess, solveDivisibility, solveMastermind, solveOverflow, solvePacketSniffer } from "darknet/feedback-solvers.js";
-import { readLogs } from "darknet/heartbleed.js";
+// @ts-check
+import { candidatePasswords, fitsDetails, SORTED_ECHO_MODEL } from "/darknet/hint-interpreter.js";
+import { MASTERMIND_MAX_LENGTH, FACTORIOS_MODEL, DEEPGREEN_MODEL, OVERFLOW_MODEL, PACKET_SNIFFER_MODEL, GUESS_NUMBER_MODEL, NIL_MODEL, solveNil, solveNumberGuess, solveDivisibility, solveMastermind, solveOverflow, solvePacketSniffer } from "/darknet/feedback-solvers.js";
+import { readLogs } from "/darknet/heartbleed.js";
 import {
 	modelCandidates, parseClueFiles, solveRomanRange, solveTiming, solveTripleModulo, ROMAN_MODEL, TIMING_MODEL, MODULO_MODEL,
-} from "darknet/model-solvers.js";
-import { solveMastermindLong, solveSortedEcho } from "darknet/position-solvers.js";
-import { login } from "darknet/auth.js";
+} from "/darknet/model-solvers.js";
+import { solveMastermindLong, solveSortedEcho } from "/darknet/position-solvers.js";
+import { login } from "/darknet/auth.js";
 import {
 	REPORT_PORT, CRAWLER_SCRIPT, PHISH_SCRIPT, STASIS_SCRIPT, MIGRATE_SCRIPT, MIGRATE, MIGRATE_TARGET_FILE,
 	CRAWLER_FILES, PASSWORD_FILE, STASIS_TARGET_FILE, STORM_PROGRAM, STORM_TARGET_FILE,
-} from "darknet/config.js";
+} from "/darknet/config.js";
 
 const MAX_REUSED_PASSWORDS = 10; // other servers' passwords tried on a server whose hint gave nothing
 const STORM_ORDER_MS = 2 * 60 * 1000; // a storm order older than this is stale (an old order must not fire a later seed)

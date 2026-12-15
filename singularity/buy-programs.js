@@ -1,4 +1,5 @@
 // Design: docs/startup.md
+// @ts-check
 import { notify } from "/utils/notify.js";
 import { loadConfig } from "/utils/config.js";
 import { postGate } from "/singularity/ready.js";
@@ -90,7 +91,7 @@ export async function main(ns) {
 			// never jump the queue ahead of a port opener.
 			for (const program of missing) {
 				let cost = -1;
-				try { cost = ns.singularity.getDarkwebProgramCost(program.name); } catch { }
+				try { cost = ns.singularity.getDarkwebProgramCost(/** @type {any} */ (program.name)); } catch { }
 				if (cost < 0) continue; // not sold on the darkweb in this version
 				if (cost > cash() * program.maxFraction) {
 					needCash = cost / program.maxFraction;
@@ -99,7 +100,7 @@ export async function main(ns) {
 					lastWaiting = waiting;
 					break;
 				}
-				if (!ns.singularity.purchaseProgram(program.name)) {
+				if (!ns.singularity.purchaseProgram(/** @type {any} */ (program.name))) {
 					needCash = cash() + 1; // refused although affordable: try again once more money is in
 					break;
 				}

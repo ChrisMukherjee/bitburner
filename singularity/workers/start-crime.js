@@ -1,9 +1,11 @@
 // Design: docs/player-work.md
+// @ts-check
 import { notify } from "/utils/notify.js";
 
 // Base time (ms) and money of every crime (v3.0.0 src/Crime/Crimes.ts). The BitNode's crime money
 // multiplier scales them all alike, so it doesn't change which one is best. Hardcoded because
 // getCrimeStats would cost another 5GB; only the chance (which grows with the stats) is asked of the game.
+/** @type {any[][]} */
 const CRIMES = [
 	["Shoplift", 2e3, 15e3],
 	["Rob Store", 60e3, 400e3],

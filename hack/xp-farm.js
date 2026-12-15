@@ -1,4 +1,5 @@
 // Design: docs/xp-farm.md
+// @ts-check
 import { notify } from "/utils/notify.js";
 import { loadConfig } from "/utils/config.js";
 import { getAllServers } from "/utils/get-all-servers.js";
@@ -72,7 +73,7 @@ export async function main(ns) {
 		}
 		const homeReservedRam = Math.max(CONFIG.homeReservedGb, CONFIG.homeReservedShare * ns.getServerMaxRam("home"));
 		const { ramPool, totalRam } = buildRamPool(ns, servers, { homeReservedRam, minFreeRam: workerRam });
-		ramPool.sort((a, b) => (a.host === "home") - (b.host === "home") || a.freeRam - b.freeRam);
+		ramPool.sort((a, b) => Number(a.host === "home") - Number(b.host === "home") || a.freeRam - b.freeRam);
 		const keepFree = Math.max(Number(flags.headroom) * totalRam, batcherClaim(ns));
 		let budget = freeRamTotal(ramPool) - keepFree;
 		let threadsLeft = flags["max-threads"] > 0 ? flags["max-threads"] : Infinity;

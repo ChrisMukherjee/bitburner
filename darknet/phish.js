@@ -1,4 +1,5 @@
-import { REPORT_PORT } from "darknet/config.js";
+// @ts-check
+import { REPORT_PORT } from "/darknet/config.js";
 
 /** @param {NS} ns */
 // A dedicated phishing worker. A crawler launches this on each darknet server it opens, with as many

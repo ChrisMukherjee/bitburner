@@ -1,4 +1,5 @@
 // Design: docs/bladeburner.md
+// @ts-check
 import { postPass } from "/utils/pass-log.js";
 import { loadConfig } from "/utils/config.js";
 import { pickCity, nextRestShare, scoutTarget, BLACKOP_CHANCE } from "/bladeburner/picks.js";
@@ -174,7 +175,7 @@ export async function main(ns) {
 		const scout = settings.fieldAnalysis && !((before.scoutShare ?? 0) >= SCOUT_SHARE_MAX) ? scoutTarget(rows, MIN_CHANCE) : null;
 		scouting = !!scout;
 		if (scout) {
-			done = start(GENERAL, "Field Analysis", `${scout.name} (${Math.round(scout.low * 100)}-${Math.round(scout.high * 100)}% chance) could beat the safe action; the population estimate is too rough to tell`);
+			done = start(GENERAL, "Field Analysis", `${/** @type {any} */ (scout).name} (${Math.round(scout.low * 100)}-${Math.round(scout.high * 100)}% chance) could beat the safe action; the population estimate is too rough to tell`);
 		}
 
 		if (done) {
@@ -212,7 +213,7 @@ export async function main(ns) {
 	// the readings above belong to the city they were taken in; the next pass reads the new one.
 	if (actions && settings.switchCity) {
 		const move = pickCity(actions);
-		if (move && bb.switchCity(move.city)) notes.unshift(`moved to ${move.city}: about ${Math.round(move.gain * 100)}% more rank per second (needs ${Math.round(move.needed * 100)}% to beat the estimate noise)`);
+		if (move && bb.switchCity(/** @type {any} */ (move.city))) notes.unshift(`moved to ${move.city}: about ${Math.round(move.gain * 100)}% more rank per second (needs ${Math.round(move.needed * 100)}% to beat the estimate noise)`);
 	}
 
 	const idleShare = nextShare(before.idleShare, idle);

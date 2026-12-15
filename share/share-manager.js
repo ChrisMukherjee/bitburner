@@ -1,3 +1,4 @@
+// @ts-check
 import { notify } from "/utils/notify.js";
 /** @param {NS} ns **/
 import { getAllServers } from "/utils/get-all-servers.js";
@@ -103,7 +104,7 @@ export async function main(ns) {
 			minFreeRam: workerRam,
 		});
 		// Smallest servers first: their scraps are the hardest for the batcher to use. Home last.
-		ramPool.sort((a, b) => (a.host === "home") - (b.host === "home") || a.freeRam - b.freeRam);
+		ramPool.sort((a, b) => Number(a.host === "home") - Number(b.host === "home") || a.freeRam - b.freeRam);
 		const keepFree = Math.max(flags.headroom * totalRam, batcherClaim(ns));
 		let budget = freeRamTotal(ramPool) - keepFree;
 		let threadsLeft = flags["max-threads"] > 0 ? flags["max-threads"] : Infinity;

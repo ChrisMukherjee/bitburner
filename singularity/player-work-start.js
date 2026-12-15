@@ -1,4 +1,5 @@
 // Design: docs/player-work.md
+// @ts-check
 import { loadConfig } from "/utils/config.js";
 import { requireApi } from "/utils/api-advice.js";
 import { singularityFromInfo } from "/utils/singularity.js";
@@ -10,6 +11,7 @@ import { gangAccess } from "/utils/gang.js";
 // level]. Your hacking level beyond the requirement speeds creation up only a fifth as much as it grows, so the
 // time is seconds / (1 + (hacking / level - 1) / 5), focused (80% speed unfocused). This is an upper bound: it
 // was measured at 4 min estimated against 6.5 real with the old seconds * level / hacking formula.
+/** @type {any[][]} */
 const OPENERS = [
 	["BruteSSH.exe", 50, 600],
 	["FTPCrack.exe", 100, 1200],

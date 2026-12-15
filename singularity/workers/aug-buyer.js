@@ -1,4 +1,5 @@
 // Design: docs/aug-reset.md
+// @ts-check
 import { homeUpgradeBeatsNeuroFlux } from "/singularity/ready.js";
 const PLAN_FILE = "data/aug-plan.json";
 const NEUROFLUX = "NeuroFlux Governor";

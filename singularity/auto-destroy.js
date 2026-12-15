@@ -1,3 +1,4 @@
+// @ts-check
 import { loadConfig } from "/utils/config.js";
 import { requireApi } from "/utils/api-advice.js";
 import { singularityFromInfo } from "/utils/singularity.js";

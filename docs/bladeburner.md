@@ -54,7 +54,7 @@ Both are computed from the live readings `bb-pass.js` posts (`actions` on the po
   Black Ops have difficulty 2,000 (Typhoon) up to 80,000 (Daedalus), against 125-1,500 for a Contract or Operation, and all
   21 are needed to end the BitNode. Valuing skills only by the actions played would stop buying chance skills exactly when the
   last Black Ops need them. So `bb-pass.js` posts the next Black Op (`actions.blackOp`: name, required rank, low chance) and
-  [`skillValues`](picks.js) blends its chance gain into every skill's value with `blackOpWeight`: 0 when the Black Op is
+  [`skillValues`](../bladeburner/picks.js) blends its chance gain into every skill's value with `blackOpWeight`: 0 when the Black Op is
   already safe (low estimate 80 % or more), the share of the required rank already held (0..1) otherwise, so it takes over
   as the rank gate approaches and fully once the rank is there and only the chance is missing. Only the skills that apply to a
   Black Op count (Blade's Intuition, Digital Observer, Cloak for stealth ones, Short-Circuit for the killing ones, Reaper and

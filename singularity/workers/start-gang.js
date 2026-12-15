@@ -1,4 +1,5 @@
 // Design: docs/player-work.md
+// @ts-check
 import { notify } from "/utils/notify.js";
 import { GYM_STATS, GYMS, GYM_CASH_SECONDS } from "/utils/gyms.js";
 
@@ -28,7 +29,7 @@ export async function main(ns) {
 
 	let needKarma = false;
 	const low = []; // [combat skill, level the invite needs] for those below it
-	for (const need of ns.singularity.getFactionInviteRequirements(faction)) {
+	for (const need of ns.singularity.getFactionInviteRequirements(/** @type {any} */ (faction))) {
 		if (need.type === "karma" && player.karma > need.karma) needKarma = true;
 		if (need.type !== "skills") continue;
 		for (const [skill, level] of Object.entries(need.skills)) {
@@ -40,10 +41,10 @@ export async function main(ns) {
 	if (!needKarma && low.length > 0 && gyms) {
 		const [skill, level] = low.sort((first, second) => player.skills[first[0]] - player.skills[second[0]])[0];
 		const [, type, className] = GYM_STATS.find(([name]) => name === skill);
-		const running = String(current?.classType ?? "").toUpperCase();
+		const running = String(/** @type {any} */ (current)?.classType ?? "").toUpperCase();
 		if (current?.type === "CLASS" && (running === className || running === type.toUpperCase())) return;
 		const [gym] = gyms.find(([, cost]) => player.money >= cost * GYM_CASH_SECONDS) ?? gyms[gyms.length - 1];
-		if (ns.singularity.gymWorkout(gym, type, focus)) {
+		if (ns.singularity.gymWorkout(gym, /** @type {any} */ (type), focus)) {
 			notify(ns, "[start-work]", `training ${skill} at ${gym} for the ${faction} invite (${Math.floor(player.skills[skill])} / ${level})`, "info");
 			return;
 		}

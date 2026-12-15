@@ -1,13 +1,14 @@
 // Design: docs/darknet.md
+// @ts-check
 import { notify } from "/utils/notify.js";
 import { loadConfig } from "/utils/config.js";
-import { decideStorm } from "darknet/storm-rule.js";
-import { candidatePasswords } from "darknet/hint-interpreter.js";
+import { decideStorm } from "/darknet/storm-rule.js";
+import { candidatePasswords } from "/darknet/hint-interpreter.js";
 import {
 	REPORT_PORT, CRAWLER_SCRIPT, PHISH_SCRIPT, STASIS_SCRIPT, MIGRATE_SCRIPT, MIGRATE, MIGRATE_TARGET_FILE,
 	CRAWLER_FILES, PASSWORD_FILE, STASIS_TARGET_FILE, MAP_FILE, HOME_PASSWORD_FILE, MODEL_SUMMARY_FILE,
 	STORM, STORM_TARGET_FILE,
-} from "darknet/config.js";
+} from "/darknet/config.js";
 
 const RESEED_INTERVAL = 10000; // ms between checks that the crawler is still alive on darkweb
 const RETRY_WINDOW = 10 * 60 * 1000; // ms of crawler skips (timeouts, moved, offline) counted in the summary

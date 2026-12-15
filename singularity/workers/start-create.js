@@ -1,4 +1,5 @@
 // Design: docs/player-work.md
+// @ts-check
 import { notify } from "/utils/notify.js";
 
 /**
@@ -10,7 +11,7 @@ import { notify } from "/utils/notify.js";
 /** @param {NS} ns */
 export async function main(ns) {
 	const [file, minutes, focus] = ns.args;
-	if (ns.singularity.createProgram(file, focus !== false)) {
+	if (ns.singularity.createProgram(/** @type {any} */ (file), focus !== false)) {
 		notify(ns, "[start-work]", `creating ${file} (up to about ${minutes} min) instead of waiting for the cash`, "info");
 	}
 }

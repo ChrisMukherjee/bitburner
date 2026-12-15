@@ -1,4 +1,5 @@
 // Design: docs/gang.md
+// @ts-check
 import { loadConfig } from "/utils/config.js";
 import { notify } from "/utils/notify.js";
 import { createPolicyTracker, getBudget, formatMoney } from "/utils/spending.js";
@@ -245,6 +246,7 @@ export function bestEarn(stats, ctx, gang = ctx.gang) {
  * @returns {Record<string, number>}
  */
 function expGains(view, task) {
+	/** @type {Record<string, number>} */
 	const gains = {};
 	for (const stat of STAT_NAMES) gains[stat] = expRate(task, stat, view.mult[stat], view.asc[stat]);
 	return gains;
@@ -445,6 +447,7 @@ export function assignTasks(ns, settings, isHacking, state, noWar) {
 	if (!state.cooling && penalty > settings.maxWantedPenalty) state.cooling = true;
 	if (state.cooling && (penalty <= settings.okWantedPenalty || gang.wantedLevel <= 1.05)) state.cooling = false;
 
+	/** @type {any[]} */
 	const members = names.map((name) => {
 		const info = ns.gang.getMemberInformation(name);
 		return { name, info, view: memberView(info, equipIndex(state)) };
@@ -633,7 +636,7 @@ export function buyEquipment(ns, settings, isHacking, state, policy, { anyPaybac
 		offers.sort((first, second) => first.payback - second.payback);
 		for (const offer of offers) if (offer.item.cost <= budget) buy(offer.item, offer.name);
 	} else {
-		items.sort((first, second) => (second.type === "Augmentation") - (first.type === "Augmentation") || first.cost - second.cost);
+		items.sort((first, second) => Number(second.type === "Augmentation") - Number(first.type === "Augmentation") || first.cost - second.cost);
 		for (const item of items) {
 			if (item.cost > budget) continue;
 			for (const name of ns.gang.getMemberNames()) {

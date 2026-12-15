@@ -1,4 +1,5 @@
 // Design: docs/bladeburner.md
+// @ts-check
 // Pure models (no ns calls, 0GB) used by bladeburner/node-eta.js to estimate how long each way out of a BitNode takes.
 // Both models are multi-run: augmentations stay installed across resets, income and multipliers compound, and every
 // reset restarts skill exp. Game constants come from bitburner-src v3.0.1 (Bladeburner action table, skill formula,
@@ -37,7 +38,7 @@ function modelMults(player, known = {}) {
 
 const STATS = ["hacking", "strength", "defense", "dexterity", "agility", "charisma", "intelligence"];
 // [type, name, baseDifficulty, difficultyFac, rewardFac, rankGain, avg count growth per 480 s, weights[STATS], decays[STATS], isContract]
-const ACTIONS = [
+const ACTIONS = /** @type {any[][]} */ ([
     ["Contracts", "Tracking", 125, 1.02, 1.041, 0.3, 4.0, [0, 0.05, 0.05, 0.35, 0.35, 0.1, 0.05], [0, 0.91, 0.91, 0.91, 0.91, 0.9, 1.0], 1],
     ["Contracts", "Bounty Hunter", 250, 1.04, 1.085, 0.9, 4.0, [0, 0.15, 0.15, 0.25, 0.25, 0.1, 0.1], [0, 0.91, 0.91, 0.91, 0.91, 0.8, 0.9], 1],
     ["Contracts", "Retirement", 200, 1.03, 1.065, 0.6, 4.0, [0, 0.2, 0.2, 0.2, 0.2, 0.1, 0.1], [0, 0.91, 0.91, 0.91, 0.91, 0.8, 0.9], 1],
@@ -47,7 +48,7 @@ const ACTIONS = [
     ["Operations", "Raid", 800, 1.045, 1.1, 55, 2.1, [0.1, 0.2, 0.2, 0.2, 0.2, 0, 0.1], [0.7, 0.8, 0.8, 0.8, 0.8, 0, 0.9], 0],
     ["Operations", "Stealth Retirement Operation", 1000, 1.05, 1.11, 22, 1.05, [0.1, 0.1, 0.1, 0.3, 0.3, 0, 0.1], [0.7, 0.8, 0.8, 0.8, 0.8, 0, 0.9], 0],
     ["Operations", "Assassination", 1500, 1.06, 1.14, 44, 1.05, [0.1, 0.1, 0.1, 0.3, 0.3, 0, 0.1], [0.6, 0.8, 0.8, 0.8, 0.8, 0, 0.8], 0],
-].map(([type, name, base, dfac, rfac, rank, growth, w, dc, contract]) => ({ type, name, base, dfac, rfac, rank, growth, w, dc, contract: !!contract }));
+]).map(([type, name, base, dfac, rfac, rank, growth, w, dc, contract]) => ({ type, name, base, dfac, rfac, rank, growth, w, dc, contract: !!contract }));
 const BY_NAME = new Map(ACTIONS.map(a => [a.name, a]));
 
 const competence = (a, lv) => STATS.reduce((t, s, i) => t + a.w[i] * Math.pow(Math.max(1, lv[s] ?? 1), a.dc[i]), 0);
