@@ -46,6 +46,12 @@ Kill switch: `hacknetHashes.enabled: false`. `mechanicGates` leaves either out w
   that makes it pay, as the node manager does for nodes) is ranked by `cost / (extra hashes a second x $250k)`. The shortest is
   bought while it pays back within `paybackShare` (0.5) of the time left in the run, and fits `hacknetBuying`'s reserve and
   `maxFraction` of cash. The floor value understates hashes that go to better upgrades, so growth errs cautious.
+- **Under the reserve, buys that refill it sooner** (`reservePaybackLimit`). A fresh run starts with a few $k, and the
+  "early" stage keeps $1m, so the first server ($50k, paying back in minutes) waited until the player had $1m from elsewhere.
+  Buying something that costs c and adds g a second gets the cash back to the reserve R sooner than waiting exactly when
+  `c / g < (R - cash) / income` (income: script income plus the hashes at the money rate), so such a buy may use any cash
+  (less a Covenant sleeve saving) and never delays what the reserve is kept for. Rejected: a lower "early" reserve, which
+  would also free cash for slow buys and for the node manager.
 - **Time left in the run** (`runHorizonSeconds`): the median of the last five runs' lengths in `data/reset-log.json` less this
   run's age; with no history, as long again as the run has lasted; never under `minHorizonMinutes` (60). Rejected: the node
   manager's fixed `maxPaybackSeconds` stages, which are about scripts' income and stop buying exactly where hacknet is the
@@ -66,6 +72,6 @@ Kill switch: `hacknetHashes.enabled: false`. `mechanicGates` leaves either out w
 
 ## Current state
 
-- Simulated in [`../tests/hacknet-hashes.test.mjs`](../tests/hacknet-hashes.test.mjs) against the game's formulas; not yet seen
-  in game.
+- Simulated in [`../tests/hacknet-hashes.test.mjs`](../tests/hacknet-hashes.test.mjs) against the game's formulas; running
+  in game since 2026-12-14 (the reserve rule above came from its first fresh run).
 - RAM: hash-manager.js 10.1GB (v3.0.0's `getHashUpgrades` costs 0.5GB, 0 from v3.0.2), cash-out.js 4.1GB for a moment.

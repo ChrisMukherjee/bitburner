@@ -286,7 +286,8 @@ export const DEFAULTS = {
 		{ name: "late", minIncome: 1e8, reserve: 1e9, maxFraction: 0.02, maxPaybackSeconds: 0, minShareOfIncome: 0.01 },
 	],
 	// Hacknet Servers (BitNode 9, or Source-File 9): hacknet/hash-manager.js, see docs/hacknet.md. It uses hacknetBuying's
-	// reserve and maxFraction for cash; its payback limit comes from the run instead of maxPaybackSeconds.
+	// reserve and maxFraction for cash (under the reserve, only buys that pay back before income would refill it); its payback
+	// limit comes from the run instead of maxPaybackSeconds.
 	//   enabled           - kill switch: false leaves hacknet servers and hashes alone
 	//   paybackShare      - buy growth that pays back within this share of the time left in the run (servers are lost at the
 	//                       next install): 0.5 means it at least doubles its cost before then

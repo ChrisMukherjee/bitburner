@@ -159,6 +159,19 @@ export function pickGrowth(options, hashValue, maxPaybackSeconds, budget) {
 }
 
 /**
+ * The longest payback growth may have while the cash is under the spending stage's reserve. Buying something that costs c and
+ * adds g money a second gets the cash back up to the reserve R sooner than waiting does exactly when c / g < (R - cash) / income,
+ * so such a buy never delays the purchases the reserve is kept for (a fresh run would otherwise buy nothing until it had the
+ * reserve, however fast a server pays). 0 when the cash is at the reserve (the stage's budget applies); with no income, any
+ * buy that pays back at all gets there sooner.
+ * @param {{ cash: number, reserve: number, incomePerSecond: number }} input
+ */
+export function reservePaybackLimit({ cash, reserve, incomePerSecond }) {
+	if (!(cash < reserve)) return 0;
+	return incomePerSecond > 0 ? (reserve - cash) / incomePerSecond : Infinity;
+}
+
+/**
  * Seconds left in this run, for the payback limit (servers and hash upgrades are lost at the next install). The median of the
  * last runs' lengths (data/reset-log.json) less the time this run has had; with no history, as long again as it has had
  * (the best guess for a run of unknown length). Never under `minMinutes`.

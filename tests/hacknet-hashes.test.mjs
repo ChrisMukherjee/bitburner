@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeNs } from "./support/fake-ns.mjs";
 import {
-	SERVER, cacheHashes, hashShape, stepPrice, serverPrice, measuredMult, upgradeOptions, newServerOption, pickGrowth,
+	SERVER, cacheHashes, hashShape, stepPrice, serverPrice, measuredMult, upgradeOptions, newServerOption, pickGrowth, reservePaybackLimit,
 	runHorizonSeconds, UPGRADE, CONTRACT_MONEY, contractMoneyChance, hashSinks, planSpending, moneyPerHash, cheapestCache, keptHosts,
 } from "/hacknet/hash-plan.js";
 import { HACKNET_PORT, hashServersFromInfo, keptHacknetHosts, readHacknet } from "/utils/hacknet.js";
@@ -319,7 +319,7 @@ class StopSim extends Error {}
  * A BitNode 9 run: hacknet servers with the game's rates and prices, hashes stored up to the capacity (the overflow sold for
  * money, as processAllHacknetServerEarnings does), and the hash upgrades' prices and effects.
  */
-function hacknetGame({ money = 0, corp = false, passes = 100, mult = 1, files = {} } = {}) {
+function hacknetGame({ money = 0, corp = false, passes = 100, mult = 1, files = {}, scriptIncome = 0 } = {}) {
 	const game = { money, servers: [], hashes: 0, levels: {}, corpFunds: 0, clock: 1_700_000_000_000, sold: 0, passes: 0, log: [] };
 	const capacity = () => game.servers.reduce((sum, server) => sum + cacheHashes(server.cache), 0);
 	const rateOf = (server) => gameHashGainRate(server.level, 0, server.ram, server.cores, mult);
@@ -363,7 +363,7 @@ function hacknetGame({ money = 0, corp = false, passes = 100, mult = 1, files = 
 				money: game.money, factions: [], jobs: {},
 				mults: { hacknet_node_money: mult, hacknet_node_purchase_cost: 1, hacknet_node_level_cost: 1, hacknet_node_ram_cost: 1, hacknet_node_core_cost: 1 },
 			}),
-			getTotalScriptIncome: () => [0, 0],
+			getTotalScriptIncome: () => [scriptIncome, 0],
 			isRunning: () => false,
 			scan: () => [],
 			hasRootAccess: () => true,
@@ -417,6 +417,34 @@ test("with a corporation the hashes go to its funds while that beats selling", a
 	assert.ok(game.levels[UPGRADE.corpFunds] >= 2, `corporation funds bought: ${game.levels[UPGRADE.corpFunds]}`);
 	assert.ok(game.levels[UPGRADE.corpFunds] <= 39, "never at 4,000 hashes or more, where $1b is no better than selling");
 	assert.equal(game.sold, 0, "while funds beat selling, the hashes are saved for them rather than sold");
+});
+
+test("under the reserve, growth may use the cash only when it pays back sooner than income would refill the reserve", () => {
+	assert.equal(reservePaybackLimit({ cash: 2e6, reserve: 1e6, incomePerSecond: 100 }), 0, "at the reserve the stage's budget applies");
+	assert.equal(reservePaybackLimit({ cash: 0, reserve: 1e6, incomePerSecond: 0 }), Infinity, "no income: anything that pays back gets there sooner");
+	assert.equal(reservePaybackLimit({ cash: 4e5, reserve: 1e6, incomePerSecond: 1e3 }), (1e6 - 4e5) / 1e3, "seconds income needs to refill it");
+	// the rule behind the limit: cost c adding g a second reaches the reserve sooner exactly when c / g is under the limit
+	const reach = (cash, rate) => (1e6 - cash) / rate;
+	const [cash, income, cost] = [4e5, 1e3, 2e5];
+	const limit = reservePaybackLimit({ cash, reserve: 1e6, incomePerSecond: income });
+	for (const gain of [100, 400]) {
+		assert.equal(cost / gain < limit, reach(cash - cost, income + gain) < reach(cash, income), `gain ${gain}: buying is sooner iff payback is under the limit`);
+	}
+});
+
+test("regression: a fresh run with cash under the stage's reserve still buys a hacknet server that pays back before the reserve would fill (before, nothing was bought until $1m)", async () => {
+	const { ns, game } = hacknetGame({ money: 60e3, passes: 3 });
+	await play(ns, game);
+	assert.ok(game.servers.length >= 1, `the first server ($50k) bought with $60k in hand: ${game.servers.length}`);
+	assert.match(ns.logs.join("\n"), /under the \$1\.00m reserve: it refills it sooner/);
+});
+
+test("under the reserve, a server that pays back slower than income refills it is not bought", async () => {
+	// $50k/s (the "early" stage, $1m reserve) refills the reserve in under 20 seconds; the first server pays back in 200 seconds
+	const { ns, game } = hacknetGame({ money: 60e3, passes: 3, scriptIncome: 5e4 });
+	await play(ns, game);
+	assert.equal(game.servers.length, 0);
+	assert.match(ns.logs.join("\n"), /only buys that refill it sooner may use \(payback under/);
 });
 
 test("the kill switch hacknetHashes.enabled false leaves the hacknet alone", async () => {

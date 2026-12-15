@@ -9,7 +9,7 @@ import { hashServersFromInfo, postHacknet } from "/utils/hacknet.js";
 import { corpApiFromInfo } from "/utils/corporation.js";
 import { readBladeburner, bladeburnerState } from "/bladeburner/state.js";
 import {
-	UPGRADE, measuredMult, upgradeOptions, newServerOption, pickGrowth, runHorizonSeconds, planSpending, cheapestCache,
+	UPGRADE, measuredMult, upgradeOptions, newServerOption, pickGrowth, reservePaybackLimit, runHorizonSeconds, planSpending, cheapestCache,
 	contractMoneyChance, moneyPerHash, keptHosts, hashShape,
 } from "/hacknet/hash-plan.js";
 
@@ -33,7 +33,8 @@ const CONFIG = {
  * Growth: every server's level, RAM and cores step and a new server (priced with the upgrades that make it pay, like the node
  * manager's new node) is ranked by payback in money, at the Sell for Money rate per hash. The shortest is bought when it pays
  * back within `paybackShare` of the time left in the run (servers are lost at the next install) and fits the hacknetBuying
- * stage's budget.
+ * stage's budget. Under the stage's reserve (a fresh run), a buy may still use the cash when it pays back sooner than income
+ * would refill the reserve (hash-plan.js reservePaybackLimit).
  *
  * Hashes: each upgrade the run can use is valued in money (hash-plan.js hashSinks) and the best one that beats selling is
  * bought, or saved for; the rest is sold for money. More storage (cache) is bought when the upgrade being saved for needs it
@@ -102,17 +103,31 @@ function runPass(ns, info, settings, policy, state) {
 		const fresh = newServerOption(current.length, mult, costMults, player.mults.hacknet_node_purchase_cost);
 		const price = ns.hacknet.getPurchaseNodeCost();
 		if (fresh && Number.isFinite(price)) options.push({ ...fresh, spend: price, cost: fresh.cost - fresh.spend + price });
-		const { choice, best } = pickGrowth(options, hashValue, maxPayback, budget);
+		let { choice, best } = pickGrowth(options, hashValue, maxPayback, budget);
+		// Under the stage's reserve, a buy that gets the cash back to it sooner than waiting may still be made.
+		const cash = ns.getPlayer().money;
+		const income = readIncomeRate(ns).perSecond + current.reduce((sum, server) => sum + server.production, 0) * hashValue;
+		const dipLimit = reservePaybackLimit({ cash, reserve: policy.reserve, incomePerSecond: income });
+		let dipped = false;
+		if (!choice && dipLimit > 0) {
+			choice = pickGrowth(options, hashValue, Math.min(maxPayback, dipLimit), getBudget(ns, { ...policy, reserve: 0, maxFraction: 1 })).choice;
+			dipped = choice !== null;
+		}
 		if (!choice) {
+			const underReserve = dipLimit > 0
+				? `; cash ${formatMoney(ns, cash)} is under the ${formatMoney(ns, policy.reserve)} reserve, which only buys that refill it sooner may use` +
+				(Number.isFinite(dipLimit) ? ` (payback under ${ns.format.time(dipLimit * 1000)})` : "")
+				: "";
 			idle = !best ? "[hash] growth: everything is maxed." : best.payback > maxPayback
 				? `[hash] growth idle: best is ${best.label}, payback ${ns.format.time(best.payback * 1000)} is over ${ns.format.time(maxPayback * 1000)} (${Math.round((settings.paybackShare ?? 0.5) * 100)}% of the run's ${ns.format.time(horizon * 1000)} left).`
-				: `[hash] growth idle: best is ${best.label} at ${formatMoney(ns, best.spend)}, budget ${formatMoney(ns, budget)} (stage "${policy.name}").`;
+				: `[hash] growth idle: best is ${best.label} at ${formatMoney(ns, best.spend)}, budget ${formatMoney(ns, Math.max(0, budget))} (stage "${policy.name}")${underReserve}.`;
 			break;
 		}
 		if (!buyGrowth(ns, choice)) { idle = `[hash] purchase failed: ${choice.label}`; break; }
 		budget -= choice.spend;
 		bought++;
-		ns.print(`[hash] bought ${choice.label} for ${formatMoney(ns, choice.spend)} (+${ns.format.number(choice.gain)} hashes/s, payback ${ns.format.time(choice.payback * 1000)})`);
+		ns.print(`[hash] bought ${choice.label} for ${formatMoney(ns, choice.spend)} (+${ns.format.number(choice.gain)} hashes/s, payback ${ns.format.time(choice.payback * 1000)})` +
+			(dipped ? `, under the ${formatMoney(ns, policy.reserve)} reserve: it refills it sooner than waiting` : ""));
 	}
 
 	// --- RAM for scripts, and the post ---
