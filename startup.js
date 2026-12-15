@@ -350,7 +350,8 @@ export function runPass(ns, requested, state) {
 		}
 		if (!host && mayLeave) waiting ??= { label, ram };
 		if (!host) {
-			noRoom.push(`${entry.script} (${ns.format.ram(ram)})`);
+			const largest = Math.max(homeRam, ...placeHosts.map((host) => ns.getServerMaxRam(host)));
+			noRoom.push(noRoomLine(entry.script, ns.format.ram(ram), ram, ns.format.ram(largest), largest, needsSingularity(entry) ? state.sf4 : null));
 			continue;
 		}
 		if (entry.oneShot) {
@@ -381,6 +382,22 @@ export function runPass(ns, requested, state) {
 	state.stage = stage;
 	// A one-shot is in flight and another is due behind it: the caller polls fast until the queue is through.
 	return { queued: (shotRunning || shotStarted) && dueAll.length > (shotStarted ? 1 : 0) };
+}
+
+/**
+ * The "no room" entry for a script that could not start. When it is bigger than every server it can never start until RAM is bought
+ * (not just "later"), and for a Singularity script the reason is usually the RAM multiplier outside BitNode 4: 16x at Source-File 4
+ * level 1, 4x at level 2, 1x from level 3. `sf4` is singularityInfo() for a script that calls the Singularity API, else null.
+ * @param {string} script @param {string} ramText @param {number} ram @param {string} largestText @param {number} largest
+ * @param {{ ramMultiplier: number, level: number } | null} sf4
+ */
+export function noRoomLine(script, ramText, ram, largestText, largest, sf4) {
+	const base = `${script} (${ramText})`;
+	if (!(ram > largest)) return base;
+	const why = sf4 && sf4.ramMultiplier > 1
+		? `; Singularity calls cost ${sf4.ramMultiplier}x RAM at SF4.${sf4.level}, so it is ${sf4.ramMultiplier}x its size in BitNode 4; Source-File 4 level 3 brings it back to 1x`
+		: "";
+	return `${base} is bigger than every server (largest ${largestText}): it starts once one has that much RAM${why}`;
 }
 
 /** Keeps WHY_FILE up to date (written only when it changes): what could not start and what room is held for it. */

@@ -861,3 +861,40 @@ test("choice: the corp defaults: on, accepting offers and going public, the in-g
 	assert.deepEqual(settings.industries, { materials: "Agriculture", support: "Chemical", product: "Tobacco", dummy: "Restaurant" });
 	assert.equal(CITIES.length, 6);
 });
+
+// --- corp-manager.js reading the other managers' posts (faction goals, share sales, its own summary) ---
+import { repCalls, readGoals, readSales, restoreMemory } from "/corp/corp-manager.js";
+
+test("bribes read faction rep only once the valuation allows them, the goals are fresh, and the Singularity API costs 1x or 4x RAM", () => {
+	const threshold = 100e12;
+	const goals = { CyberSec: { rep: 1 }, NiteSec: { rep: 2 } };
+	const ns = (posted) => fakeNs({ ports: { 23: posted }, overrides: { corporation: { getConstants: () => ({ bribeThreshold: threshold }) } } });
+	const fresh = () => ({ time: Date.now(), goals });
+	const info = (level, node = 3) => ({ currentNode: node, ownedSF: new Map(level ? [[4, level]] : []) });
+	const settings = { bribes: { enabled: true } };
+	const snap = (valuation) => ({ corp: { valuation } });
+	assert.deepEqual(repCalls(ns(fresh()), settings, snap(threshold), info(3)), [["singularity.getFactionRep", "CyberSec"], ["singularity.getFactionRep", "NiteSec"]]);
+	assert.deepEqual(repCalls(ns(fresh()), settings, snap(threshold), info(2)).length, 2, "SF4.2 is 4x: still affordable");
+	assert.deepEqual(repCalls(ns(fresh()), settings, snap(threshold), info(1)), [], "SF4.1 is 16x RAM: too dear for a one-off read");
+	assert.deepEqual(repCalls(ns(fresh()), settings, snap(threshold), info(0)), [], "no Singularity API at all");
+	assert.deepEqual(repCalls(ns(fresh()), settings, snap(threshold - 1), info(3)), [], "under the bribe threshold nothing is read");
+	assert.deepEqual(repCalls(ns(fresh()), { bribes: { enabled: false } }, snap(threshold), info(3)), [], "the kill switch");
+	assert.deepEqual(repCalls(ns({ time: Date.now() - 2 * 3600_000, goals }), settings, snap(threshold), info(3)), [], "goals older than an hour are not trusted");
+	assert.deepEqual(repCalls(ns(null), settings, snap(threshold), info(3)), [], "no goals posted");
+});
+
+test("goals, share sales and the saved summary are each read defensively: missing or broken data means none, never a crash", () => {
+	const blank = fakeNs();
+	assert.equal(readGoals(blank), null);
+	assert.deepEqual(readSales(blank), []);
+	assert.equal(restoreMemory(blank), null);
+	const broken = fakeNs({ files: { "data/corp-share-sales.json": "{oops" }, ports: { 23: "{oops", 48: "{oops" } });
+	assert.equal(readGoals(broken), null);
+	assert.deepEqual(readSales(broken), []);
+	assert.equal(restoreMemory(broken), null);
+	const notList = fakeNs({ files: { "data/corp-share-sales.json": JSON.stringify({ not: "a list" }) } });
+	assert.deepEqual(readSales(notList), [], "a record that is not a list is ignored");
+	const good = fakeNs({ files: { "data/corp-share-sales.json": JSON.stringify([{ t: 1 }]) }, ports: { 48: { memory: { roundStart: 5 } } } });
+	assert.deepEqual(readSales(good), [{ t: 1 }]);
+	assert.equal(restoreMemory(good).roundStart, 5, "the planner's memory survives a restart");
+});

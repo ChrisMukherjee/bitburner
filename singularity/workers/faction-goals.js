@@ -1,13 +1,13 @@
 // Design: docs/player-work-goals.md
 // @ts-check
 import { loadConfig } from "/utils/config.js";
+import { postedStockValue } from "/utils/stock-value.js";
 import { wantedBoosts, augValue } from "/utils/aug-filter.js";
 import { readIncomeRate } from "/utils/income.js";
 import { earnedOver } from "/utils/income-curve.js";
 import { augPriceStep } from "/utils/aug-price.js";
 // Port player-work.js reads the goals from (20 darknet, 21 stock influence, 22 batcher income).
 export const GOALS_PORT = 23;
-const STOCK_SUMMARY_PORT = 26; // stock-trader.js posts the value of its positions here
 const NEUROFLUX = "NeuroFlux Governor";
 const FOCUS_AUG = "Neuroreceptor Management Implant"; // removes the penalty for unfocused work
 
@@ -95,7 +95,7 @@ export async function main(ns) {
 	const lastReset = resetInfo.lastAugReset;
 	const priceStep = augPriceStep(resetInfo.ownedSF); // every purchase multiplies the price of the rest
 	const curve = incomeModel && incomeModel.time >= lastReset ? incomeModel : null;
-	const budget = ns.getServerMoneyAvailable("home") + stockValue(ns) + earnedOver(income, curve, horizonS);
+	const budget = ns.getServerMoneyAvailable("home") + postedStockValue(ns) + earnedOver(income, curve, horizonS);
 	const fresh = ratesTime >= lastReset;
 	const measured = fresh ? Object.values(rates).filter((rate) => rate > 0) : [];
 	// Factions not worked yet: assume the best rate seen (favor differences are ignored).
@@ -165,11 +165,3 @@ export async function main(ns) {
 }
 
 /** What stock-trader.js last said its positions are worth (0 if it isn't running). */
-function stockValue(ns) {
-	try {
-		const summary = JSON.parse(ns.peek(STOCK_SUMMARY_PORT));
-		return Date.now() - summary.time < 5 * 60_000 && summary.value > 0 ? summary.value : 0;
-	} catch {
-		return 0;
-	}
-}

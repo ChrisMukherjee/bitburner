@@ -499,3 +499,128 @@ test("regression: scripts that walk every server skip hacknet servers before ask
 	assert.equal(isHackable(ns, "n00dles", 100), true);
 	assert.equal(bestTarget(ns, 60), "n00dles", "the XP farm picks among the hackable servers without throwing");
 });
+
+// --- hash-manager.js reading what other scripts post (ports 24, 27, 35, 36), and the game refusing a purchase ---
+
+/** The sim with a few ports served as live objects (the game's peek returns what was written, not a string). */
+function playWith({ live = {}, ports = {}, files = {}, passes = 20, scriptIncome = 1e6, setup = () => {}, wrap = {} } = {}) {
+	const { ns, game } = hacknetGame({ money: 0, passes, files, scriptIncome });
+	for (let index = 0; index < 3; index++) game.servers.push({ level: 100, ram: 64, cores: 4, cache: 6 });
+	game.hashes = 300;
+	const base = ns.peek;
+	ns.peek = (port) => (port in live ? live[port](game) : port in ports ? JSON.stringify(ports[port](game)) : base(port));
+	for (const [name, fn] of Object.entries(wrap)) {
+		const real = ns.hacknet[name];
+		ns.hacknet[name] = (...args) => fn(real, game, ...args);
+	}
+	setup(game, ns);
+	return { ns, game };
+}
+const RUN_START = 1_700_000_000_000 - 3600_000; // the sim's lastAugReset
+const FRESH = (game) => ({ perSecond: 1e6, time: game.clock });
+const bought = (game, upgrade) => game.levels[upgrade] ?? 0;
+
+test("a phase of studying that player-work posts for this run buys the study upgrade; a post from an earlier run, or an announced one, does not", async () => {
+	const post = (over) => (game) => ({ studyStarted: true, studyAnnounced: false, resetAt: RUN_START, ...over });
+	const run = async (over) => {
+		const { ns, game } = playWith({ ports: { 35: post(over) }, passes: 60 });
+		await play(ns, game);
+		return bought(game, UPGRADE.study);
+	};
+	assert.ok(await run({}) >= 1, "studying this run, long enough that the saved time beats selling");
+	assert.equal(await run({ resetAt: 1 }), 0, "a post from before the last install is not this run's");
+	assert.equal(await run({ studyAnnounced: true }), 0, "the phase is over once it is announced");
+});
+
+test("a gym phase counts only while player-work keeps renewing trainNeededAt", async () => {
+	const run = async (age) => {
+		const { ns, game } = playWith({ ports: { 35: (g) => ({ trainedBy: "gym", trainNeededAt: g.clock - age, resetAt: RUN_START }) }, passes: 60 });
+		await play(ns, game);
+		return bought(game, UPGRADE.gym);
+	};
+	assert.ok(await run(10_000) >= 1, "renewed a few seconds ago: the gym upgrade pays");
+	assert.equal(await run(30 * 60_000), 0, "last renewed half an hour ago: the training ended");
+});
+
+test("Bladeburner rank is bought on a measured rate that is positive, recent and from a running division, not otherwise", async () => {
+	const run = async ({ rate = 1, state = "run", lastAge = 0 } = {}) => {
+		const { ns, game } = playWith({
+			passes: 20,
+			ports: { 36: (g) => ({ state, stateTime: g.clock, rank: [{ t: g.clock - lastAge - 400_000, rank: 0 }, { t: g.clock - lastAge, rank: 400 * rate }] }) },
+		});
+		await play(ns, game);
+		return bought(game, UPGRADE.bladeburnerRank);
+	};
+	assert.ok(await run() >= 1, "1 rank/s at $1m/s: 100 rank is worth $100m, more than selling its 250 hashes");
+	assert.equal(await run({ rate: 100 }), 0, "at 100 rank/s the 100 rank is 1s of income, worth less than selling its price");
+	assert.equal(await run({ rate: -1 }), 0, "a falling rank is never worth hashes");
+	assert.equal(await run({ state: "hold" }), 0, "only while the division is running");
+	assert.equal(await run({ lastAge: 20 * 60_000 }), 0, "samples that stopped coming are not a rate");
+});
+
+test("max money goes to the batcher's main target while the batcher earns and its stats are fresh", async () => {
+	const run = async ({ age = 0, source = true, targets = { phantasy: {} } } = {}) => {
+		const { ns, game } = playWith({
+			scriptIncome: 0, live: { 24: source ? FRESH : () => null, 27: (g) => ({ time: g.clock - age, targets }) }, passes: 20,
+		});
+		const calls = [];
+		const real = ns.hacknet.spendHashes;
+		ns.hacknet.spendHashes = (name, target, count) => { if (name === UPGRADE.maxMoney) calls.push(target); return real(name, target, count); };
+		await play(ns, game);
+		return calls;
+	};
+	assert.ok((await run()).every((target) => target === "phantasy") && (await run()).length >= 1, "bought on the target the batcher posts");
+	assert.equal((await run({ age: 10 * 60_000 })).length, 0, "stats older than five minutes are not trusted");
+	assert.equal((await run({ source: false })).length, 0, "no batcher income, no target to improve");
+	assert.equal((await run({ targets: {} })).length, 0, "no targets posted");
+});
+
+test("an upgrade the game refuses is tried again after the retry delay, not every pass", async () => {
+	const count = async (passes) => {
+		const { ns, game } = playWith({
+			passes, ports: { 36: (g) => ({ state: "run", stateTime: g.clock, rank: [{ t: g.clock - 400_000, rank: 0 }, { t: g.clock, rank: 400 }] }) },
+			wrap: { spendHashes: (real, game, name, ...rest) => (name === UPGRADE.bladeburnerRank ? false : real(name, ...rest)) },
+		});
+		let tries = 0;
+		const inner = ns.hacknet.spendHashes;
+		ns.hacknet.spendHashes = (name, ...rest) => { if (name === UPGRADE.bladeburnerRank) tries++; return inner(name, ...rest); };
+		await play(ns, game);
+		return { tries, log: ns.logs.join("\n") };
+	};
+	const early = await count(40);  // 400 simulated seconds, under the 10-minute delay
+	assert.equal(early.tries, 1, "asked once, then left alone for the delay");
+	assert.match(early.log, /the game refused Exchange for Bladeburner Rank/);
+	const late = await count(130);  // past 10 minutes
+	assert.ok(late.tries >= 2 && late.tries <= 3, `asked again after the delay: ${late.tries}`);
+});
+
+test("regression: garbage on the ports and in the reset log is ignored (the manager keeps growing and spending)", async () => {
+	const { ns, game } = hacknetGame({ money: 5e6, passes: 360, files: { "data/reset-log.json": "{not json" } });
+	const base = ns.peek;
+	ns.peek = (port) => (port === 35 || port === 27 || port === 36 || port === 24 ? "garbage{" : base(port));
+	await play(ns, game);
+	assert.ok(game.servers.length >= 1, "still bought servers");
+	assert.ok(game.sold > 0, "still sold hashes");
+});
+
+test("storage is bought when the upgrade being saved for does not fit, if the cache costs less than it is worth", async () => {
+	const { ns, game } = hacknetGame({ money: 5e9, corp: true, passes: 8 });
+	game.servers.push({ level: 150, ram: 128, cores: 6, cache: 1 });
+	game.hashes = 40;
+	await play(ns, game);
+	assert.ok(game.servers[0].cache > 1, `cache level ${game.servers[0].cache}`);
+});
+
+test("hacknet RAM is lent to scripts when the rest of the network earns more per GB than the hashes, and hacknet servers do not count as script RAM", async () => {
+	const lend = async (scriptIncome) => {
+		const { ns, game } = playWith({ scriptIncome, passes: 5 });
+		const net = { home: ["big", "hacknet-server-0", "hacknet-server-1", "hacknet-server-2"], big: ["home"] };
+		ns.scan = (host) => net[host] ?? ["home"];
+		ns.getServerMaxRam = (host) => (host.startsWith("hacknet-server-") ? 1e6 : host === "big" ? 64 : 0);
+		ns.hasRootAccess = () => true;
+		await play(ns, game);
+		return ns.portJson(HACKNET_PORT).keep;
+	};
+	assert.equal((await lend(0)).length, 3, "no script income: nothing to lend for");
+	assert.equal((await lend(1e9)).length, 0, "scripts earn far more per GB: all hacknet RAM goes to them");
+});

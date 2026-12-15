@@ -556,3 +556,18 @@ test("regression: only as many sleeves take Bladeburner contracts as there are w
 	assert.equal(onContracts(Object.fromEntries(names.map((name) => [name, 99]))), open, "plenty of counts changes nothing (the value ranking still decides how many)");
 	assert.ok(planOf(state(eight, { bb: bb(Object.fromEntries(names.map((name) => [name, 0]))) })).every((item) => !String(item.why).includes("refused")));
 });
+
+// --- regression: a sleeve worker that dies without reporting ---
+import { runWorker } from "/sleeves/sleeve-manager.js";
+
+test("regression: a sleeve worker that stops before posting its results gives an empty answer, not a crash (JSON.parse of the empty port killed the manager)", async () => {
+	const ns = fakeNs({
+		overrides: {
+			getScriptRam: () => 2, getHostname: () => "home", fileExists: () => false, scan: () => [],
+			exec: () => 4242, isRunning: () => false, getServerMaxRam: () => 64, getServerUsedRam: () => 0,
+		},
+	});
+	assert.deepEqual(await runWorker(ns, "crime", [{ sleeve: 0 }]), [], "port 41 holds no data");
+	ns.ports[41] = "{broken";
+	assert.deepEqual(await runWorker(ns, "crime", [{ sleeve: 0 }]), [], "clearPort ran first, so a broken post cannot be read either");
+});

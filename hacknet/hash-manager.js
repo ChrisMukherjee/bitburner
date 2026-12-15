@@ -1,6 +1,7 @@
 // Design: docs/hacknet.md
 // @ts-check
 import { loadConfig } from "/utils/config.js";
+import { peekJson } from "/utils/ports.js";
 import { createPolicyTracker, getBudget, formatMoney } from "/utils/spending.js";
 import { readIncomeRate } from "/utils/income.js";
 import { bitnodeMults } from "/utils/bitnode-mults.js";
@@ -279,10 +280,7 @@ function bladeburnerRank(ns, now) {
  * phase's length so far, the best guess for how much of it is left. @param {NS} ns
  */
 function trainingPhase(ns, info, state, now) {
-	let work = null;
-	try {
-		work = JSON.parse(String(ns.peek(CONFIG.playerWorkPort)));
-	} catch { /* nothing posted */ }
+	const work = peekJson(ns, CONFIG.playerWorkPort);
 	/** @type {"study" | "gym" | null} */
 	let kind = null;
 	if (work && typeof work === "object" && (work.resetAt === undefined || work.resetAt === info.lastAugReset)) {
@@ -299,11 +297,7 @@ function trainingPhase(ns, info, state, now) {
 function batcherTarget(ns) {
 	const income = readIncomeRate(ns);
 	if (income.source !== "batcher" || !(income.perSecond > 0)) return null;
-	let stats = null;
-	try {
-		const raw = ns.peek(CONFIG.targetStatsPort);
-		stats = typeof raw === "string" ? JSON.parse(raw) : raw;
-	} catch { /* nothing posted */ }
+	const stats = peekJson(ns, CONFIG.targetStatsPort);
 	const targets = Object.keys(stats?.targets ?? {});
 	if (targets.length === 0 || Date.now() - (stats.time ?? 0) > 5 * 60_000) return null;
 	return { target: targets[0], incomePerTarget: income.perSecond / targets.length };

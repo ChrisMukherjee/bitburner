@@ -1,5 +1,7 @@
 // @ts-check
 import { readIncomeRate } from "/utils/income.js";
+import { peekJson } from "/utils/ports.js";
+import { postedStockValue } from "/utils/stock-value.js";
 import { loadConfig } from "/utils/config.js";
 import { postIncomeMix } from "/utils/income-mix.js";
 import { wantedBoosts, augValue } from "/utils/aug-filter.js";
@@ -17,7 +19,6 @@ const DAEDALUS = "Daedalus";
 const DAEMON = "w0r1d_d43m0n"; // appears once The Red Pill is installed; destroying it ends the BitNode
 const PLAN_FILE = "data/aug-plan.json";
 const BUYER = "singularity/workers/aug-buyer.js"; // does the buying, so this script stays small
-const STOCK_SUMMARY_PORT = 26;   // stock-trader.js posts the value of its positions here
 let PRICE_MULT = BASE_PRICE_STEP; // every purchase multiplies the price of the rest: 1.9, less with Source-File 11 (set by setAugConfig)
 const NEUROFLUX_LEVEL_MULT = 1.14; // each NeuroFlux level costs this much more money and rep
 const DONATE_MONEY_PER_REP = 1e6;  // donations: $1m per rep point, before rep multipliers
@@ -138,7 +139,7 @@ export async function main(ns) {
 	const byPrice = () => [...sellers.keys()]
 		.map((aug) => ({ aug, price: ns.singularity.getAugmentationPrice(aug), value: values.get(aug) ?? 0 }))
 		.sort((first, second) => Number(routeKeys.has(second.aug)) - Number(routeKeys.has(first.aug)) || second.price - first.price);
-	const stocks = stockValue(ns);
+	const stocks = postedStockValue(ns);
 	// Corporation shares (utils/corp-shares.js): what selling them would raise; auto-reset.js sells what the batch needs.
 	const shares = readShareCash(ns);
 
@@ -446,9 +447,8 @@ function daedalusRule(daedalus, { income, incomeModel, homeCash }, horizonMs, et
  * rankPerHour comes from bb-pass.js's rank samples (NaN until they span RANK_RATE_SPAN_MS, as ideal.js measures it).
  */
 function blackOpEndgame(ns, player, sinceInstallMs) {
-	let shared = null;
-	try { shared = JSON.parse(ns.peek(BLADEBURNER_PORT)); } catch { /* nothing posted */ }
-	if (!shared || typeof shared !== "object") return null;
+	const shared = peekJson(ns, BLADEBURNER_PORT);
+	if (!shared) return null;
 	const state = Date.now() - (shared.stateTime ?? 0) < BLADEBURNER_MAX_AGE_MS ? shared.state : "off";
 	if (!(["boot", "train", "run"].includes(state) || (state === "hold" && shared.plan?.route === "combat"))) return null;
 	const next = shared.actions?.blackOp ?? shared.progress?.next;
@@ -704,14 +704,6 @@ export function shareSaleFor(spent, cash, shares) {
 }
 
 /** What stock-trader.js last said its positions are worth (0 if it isn't running). */
-function stockValue(ns) {
-	try {
-		const summary = JSON.parse(ns.peek(STOCK_SUMMARY_PORT));
-		return Date.now() - summary.time < 5 * 60_000 && summary.value > 0 ? summary.value : 0;
-	} catch {
-		return 0;
-	}
-}
 
 function readPlan(ns) {
 	try {

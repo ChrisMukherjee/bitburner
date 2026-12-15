@@ -2,6 +2,7 @@
 // @ts-check
 import { loadConfig } from "/utils/config.js";
 import { startHelper } from "/utils/start-helper.js";
+import { peekJson } from "/utils/ports.js";
 import { adviseMissing } from "/utils/api-advice.js";
 import { sleevesApiFromInfo } from "/utils/sleeves.js";
 import { singularityFromInfo } from "/utils/singularity.js";
@@ -154,16 +155,6 @@ function karmaRate(ns, karma) {
 	return { rate: prev.rate > 0 ? (prev.rate + instant) / 2 : instant };
 }
 
-/** JSON on a port, or null. */
-function peekJson(ns, port) {
-	try {
-		const value = JSON.parse(ns.peek(port));
-		return value && typeof value === "object" ? value : null;
-	} catch {
-		return null;
-	}
-}
-
 /** A port's JSON when it is newer than maxAgeMs (its `time`), else null. */
 function fresh(ns, port, maxAgeMs) {
 	const value = peekJson(ns, port);
@@ -186,11 +177,11 @@ async function crimeStats(ns, info) {
 }
 
 /** Runs a worker with its items and returns what it reported ({ sleeve, ok, used }[], from port 41), or null when no server had room. */
-async function runWorker(ns, name, items) {
+export async function runWorker(ns, name, items) {
 	ns.clearPort(RESULT_PORT);
 	const pid = startHelper(ns, CONFIG[`${name}Helper`], CONFIG[`${name}Imports`], JSON.stringify(items));
 	if (pid === 0) return null;
 	while (ns.isRunning(pid)) await ns.sleep(100);
-	const results = JSON.parse(ns.peek(RESULT_PORT));
+	const results = peekJson(ns, RESULT_PORT); // null when the worker died before reporting: the next pass tries again
 	return Array.isArray(results) ? results : [];
 }

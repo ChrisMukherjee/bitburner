@@ -1,6 +1,7 @@
 // Design: docs/corporation.md
 // @ts-check
 import { loadConfig } from "/utils/config.js";
+import { peekJson, peekFresh } from "/utils/ports.js";
 import { startHelperRam } from "/utils/start-helper.js";
 import { adviseMissing } from "/utils/api-advice.js";
 import { corpAccess } from "/utils/corporation.js";
@@ -184,7 +185,7 @@ function pick(details) {
  * Faction reputation reads for bribes: only once the valuation allows them, the goals are fresh, and the Singularity API's RAM
  * multiplier is 1x or 4x (getFactionRep is the only way to read it).
  */
-function repCalls(ns, settings, snap, info) {
+export function repCalls(ns, settings, snap, info) {
 	if (!settings.bribes?.enabled) return [];
 	if (!(snap.corp.valuation >= (ns.corporation.getConstants().bribeThreshold ?? 100e12))) return [];
 	const singularity = singularityFromInfo(info);
@@ -195,7 +196,7 @@ function repCalls(ns, settings, snap, info) {
 }
 
 /** The sales corp/workers/sell-shares.js recorded (oldest first), for the status line; [] when there are none. */
-function readSales(ns) {
+export function readSales(ns) {
 	try {
 		const sales = JSON.parse(String(ns.read("data/corp-share-sales.json")) || "[]");
 		return Array.isArray(sales) ? sales : [];
@@ -204,12 +205,9 @@ function readSales(ns) {
 	}
 }
 
-function readGoals(ns) {
-	try {
-		const posted = JSON.parse(ns.peek(GOALS_PORT));
-		if (posted && Date.now() - (posted.time ?? 0) < GOALS_MAX_AGE_MS && posted.goals) return posted.goals;
-	} catch { /* nothing posted */ }
-	return null;
+export function readGoals(ns) {
+	const posted = peekFresh(ns, GOALS_PORT, GOALS_MAX_AGE_MS);
+	return posted?.goals ?? null;
 }
 
 /**
@@ -226,10 +224,7 @@ async function runCalls(ns, calls) {
 		const pid = startHelperRam(ns, CONFIG.callHelper, CONFIG.callImports, batch.ram, JSON.stringify(batch.calls));
 		if (pid === 0) return { results, waiting: batch.ram };
 		while (ns.isRunning(pid)) await ns.sleep(20);
-		let posted = [];
-		try {
-			posted = JSON.parse(ns.peek(RESULT_PORT));
-		} catch { /* the worker died */ }
+		const posted = peekJson(ns, RESULT_PORT) ?? []; // empty when the worker died
 		for (let index = 0; index < batch.calls.length; index++) results.push(posted[index] ?? { ok: false, error: "no result (the worker stopped)" });
 	}
 	return { results, waiting: 0 };
@@ -259,10 +254,7 @@ function post(ns, lines, memory, shares = null) {
 	for (const line of lines) ns.print(`${TAG} ${line}`);
 }
 
-function restoreMemory(ns) {
-	try {
-		const posted = JSON.parse(ns.peek(SUMMARY_PORT));
-		if (posted?.memory && typeof posted.memory === "object") return { ...newMemory(), ...posted.memory };
-	} catch { /* nothing posted */ }
-	return null;
+export function restoreMemory(ns) {
+	const posted = peekJson(ns, SUMMARY_PORT);
+	return posted?.memory && typeof posted.memory === "object" ? { ...newMemory(), ...posted.memory } : null;
 }

@@ -47,4 +47,4 @@ workers to make room (lost batches cost more than a few seconds of waiting).
 
 Inside BitNode 4 Singularity functions cost their base price. Elsewhere they cost 16x with SF4.1, 4x with
 SF4.2 and 1x with SF4.3, and aren't available at all without SF4. A script that fits in BitNode 4 may not fit
-elsewhere until SF4.3, which is one reason big Singularity calls live in one-shot helpers.
+elsewhere until SF4.3, which is one reason big Singularity calls live in one-shot helpers. `startup.js` says so when a script is bigger than every server (the "no room yet" line names the multiplier and that SF4.3 ends it), and `node-eta.js` keeps its once-per-run reads in `workers/aug-catalog.js` for the same reason.

@@ -227,3 +227,18 @@ test("a big script falls back to home when no other server has room", (t) => {
 	pass();
 	assert.equal(game.running().find((proc) => proc.filename === "go/go-bot.js")?.host, "home");
 });
+
+// --- a script too big for every server says so (Singularity RAM multiplier outside BitNode 4) ---
+import { noRoomLine } from "/startup.js";
+
+test("a script that fits some server is just 'no room yet'; one bigger than every server says why, with the Source-File 4 multiplier for a Singularity script", () => {
+	assert.equal(noRoomLine("a.js", "30GB", 30, "64GB", 64, null), "a.js (30GB)", "it will start when RAM frees up");
+	const big = noRoomLine("singularity/player-work.js", "431.5GB", 431.5, "128GB", 128, { ramMultiplier: 16, level: 1 });
+	assert.match(big, /bigger than every server \(largest 128GB\)/);
+	assert.match(big, /16x RAM at SF4\.1/, "names the multiplier the player can change");
+	assert.match(big, /level 3 brings it back to 1x/);
+	assert.match(noRoomLine("singularity/player-work.js", "112GB", 112, "64GB", 64, { ramMultiplier: 4, level: 2 }), /4x RAM at SF4\.2/);
+	const noMultiplier = noRoomLine("hack/batcher.js", "600GB", 600, "128GB", 128, null);
+	assert.doesNotMatch(noMultiplier, /Singularity/, "other scripts get no Singularity note");
+	assert.doesNotMatch(noRoomLine("singularity/x.js", "40GB", 40, "32GB", 32, { ramMultiplier: 1, level: 3 }), /Singularity calls/, "at 1x the multiplier is not the reason");
+});

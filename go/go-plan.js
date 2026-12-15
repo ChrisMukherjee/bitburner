@@ -2,6 +2,7 @@
 // @ts-check
 // Which Go opponents the current plan wants played first. 0GB (ports only, no NS functions besides peek).
 import { readBladeburner } from "/bladeburner/state.js";
+import { peekJson } from "/utils/ports.js";
 
 const GANG_PORT = 28;  // gang-manager.js summary
 const GOALS_PORT = 23; // faction goals (singularity/workers/faction-goals.js)
@@ -15,8 +16,7 @@ export const DEFAULT_ROTATION = ["The Black Hand", "Daedalus", "Illuminati", "Ne
 export function planSignals(ns) {
 	const now = Date.now();
 	const gang = ns.peek(GANG_PORT);
-	let goals = null;
-	try { goals = JSON.parse(ns.peek(GOALS_PORT)); } catch { /* nothing posted */ }
+	const goals = peekJson(ns, GOALS_PORT);
 	const bb = readBladeburner(ns);
 	return {
 		gang: !!gang && typeof gang === "object" && now - (gang.time ?? 0) < FRESH_MS,

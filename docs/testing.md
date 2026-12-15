@@ -189,10 +189,23 @@ promoters), `corp-manager.js` 36 % to 46 % of 28 (the milestone notifications). 
 that only matter past the bribe valuation or in rare restarts, which the four-hour simulator does not reach; a run that long
 for each case would cost minutes per mutation check. No script bug turned up.
 
-**Current state:** about 1,148 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
+**Non-functional audit (2026-12-15).** Mutation sample (60 flips) per script, before and after: `hacknet/hash-manager.js` 30 % to
+77 % (eight simulator tests: the study, gym, Bladeburner-rank and batcher-target reads off ports 35, 36, 24 and 27, a refused upgrade
+retried after the delay, garbage on the ports and in the reset log, cache bought when storage is short, hacknet RAM lent to scripts);
+`corp/corp-manager.js` bribe reads, goals, share-sale log and saved-summary reads now have direct tests (`repCalls`, `readGoals`,
+`readSales` and `restoreMemory` exported, no RAM change). Already high: `tools/status.js` 100 %, `corp/formulas.js` 97 %,
+`go/go-bot.js` 91 %, `hacknet/hash-plan.js` 88 %, `corp/plan.js` 72 %. Bug found: `sleeves/sleeve-manager.js` `runWorker` parsed
+port 41 unguarded, so a worker that died before reporting stopped the manager (now returns no results and the next pass retries;
+regression test in `tests/sleeves.test.mjs`). Reads of other scripts' ports elsewhere were checked and are guarded.
+
+Follow-up: `bladeburner/node-eta.js` reads the run-constant augmentation facts through the one-shot `bladeburner/workers/aug-catalog.js` (14.1GB, 104GB at SF4.1, from 31GB and 406GB); `tests/node-eta-sim.test.mjs` covers the catalog being read once per run, prices scaled to "none queued", and waiting when no server has room for the worker (the sim now places and runs the worker), and `tests/startup.test.mjs` covers the "bigger than every server" note.
+
+Port reads: `utils/ports.js` (`peekJson`, `peekFresh`) is the one guarded reader for new code and for the managers that had their own copies (`sleeves/sleeve-manager.js`, `tools/status.js`, `hacknet/hash-manager.js`, `corp/corp-manager.js`, `go/go-plan.js`, `singularity/join-factions.js`, `singularity/buy-augs.js`); `utils/stock-value.js` replaces three identical `stockValue` copies. RAM figures checked unchanged for every touched script.
+
+**Current state:** about 1,166 tests across the reset rule and the reset itself (sell, buy, install), the augmentation price
 step, home-upgrade hold, Daedalus and Bladeburner settings, batcher thread math, landing order and prep with and without
 Formulas.exe, RAM pool and RAM reservations, the income rate and spending policy, the batcher's main loop in a hacking simulator, startup.js stages and one-shots, gym and study
 choice, player-work's passes in a player simulator, income curve, augment filter, BitNode route,
 Go plan order and move search, the gang manager's per-pass decisions and its main loop in a gang simulator, the sleeve planner and the sleeve manager and shop in a sleeve world, the stock trader's sell and buy rules (cost-aware buying, cycle clock, rotation, cash held for other buyers), the Bladeburner
 state machine (with the wait for Stanek's Gift), route model, `bb-pass.js` and `node-eta.js` in a Bladeburner simulator, the Go bot's main loop in a Go simulator, the darknet's solvers (against a fake server that answers like the game: the reply to a wrong guess only in its log), hint shapes, the manager and crawlers in a darknet simulator, migration and storm rule, the faction work type, the program order, the coding-contract solvers, `tools/status.js`, auto-destroy, auto-reset's loop, donate-rep, the hacknet server formulas, hash valuation and the hash manager in a hacknet simulator, the buy-augs plan file, repo checks,
-and the two test tools. Tagged: 68 `regression:`, 72 `game:`, 10 `choice:`; the rest are rules. GitHub runs them and the type check on every push.
+and the two test tools. Tagged: 70 `regression:`, 72 `game:`, 10 `choice:`; the rest are rules. GitHub runs them and the type check on every push.

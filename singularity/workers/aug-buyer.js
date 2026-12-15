@@ -1,11 +1,11 @@
 // Design: docs/aug-reset.md
 // @ts-check
 import { homeUpgradeBeatsNeuroFlux } from "/singularity/ready.js";
+import { postedStockValue } from "/utils/stock-value.js";
 const PLAN_FILE = "data/aug-plan.json";
 const NEUROFLUX = "NeuroFlux Governor";
 const MAX_PLAN_AGE_MS = 10 * 60_000; // older plans may list augments that are gone or no longer affordable
 const PLANNER = "/singularity/buy-augs.js";
-const STOCK_SUMMARY_PORT = 26; // stock-trader.js posts its positions' value here (cleared by --liquidate)
 
 /**
  * One-shot: buys the augments that buy-augs.js listed in data/aug-plan.json (`buyList`, every
@@ -39,7 +39,7 @@ export async function main(ns) {
 		return;
 	}
 	// Read now, not from the plan: auto-reset sells the stocks after planning and before this runs.
-	const stocks = stockValue(ns);
+	const stocks = postedStockValue(ns);
 	if (stocks > 0) ns.tprint(`Note: ${money(stocks)} is in stocks and isn't spent here. Run /stocks/stock-trader.js --liquidate first to use it.`);
 
 	const left = new Map(plan.buyList.map((entry) => [entry.aug, entry.faction]));
@@ -93,11 +93,3 @@ export async function main(ns) {
 }
 
 /** What stock-trader.js last said its positions are worth (0 when nothing is posted or it's over 5 min old). */
-function stockValue(ns) {
-	try {
-		const summary = JSON.parse(ns.peek(STOCK_SUMMARY_PORT));
-		return Date.now() - summary.time < 5 * 60_000 && summary.value > 0 ? summary.value : 0;
-	} catch {
-		return 0;
-	}
-}

@@ -289,7 +289,7 @@ the Singularity API too, as before.
 
 ## Route estimate
 
-[`../bladeburner/node-eta.js`](../bladeburner/node-eta.js) (31GB at normal Singularity cost, a one-shot every 5 minutes) answers
+[`../bladeburner/node-eta.js`](../bladeburner/node-eta.js) (14GB at normal Singularity cost, 104GB at SF4.1, a one-shot every 5 minutes; the augmentation facts that cannot change within a run are read once per run by the one-shot [`../bladeburner/workers/aug-catalog.js`](../bladeburner/workers/aug-catalog.js) into `data/node-eta-catalog.json`, because every Singularity call costs 16x there at SF4.1 and 4x at SF4.2: the pass was 406GB before, and a pass with no room for the worker waits and leaves the plan as it was) answers
 "hacking or Bladeburner?" from live game state only, with the models in
 [`../bladeburner/route-model.js`](../bladeburner/route-model.js). It walks both routes reset by reset: every installed aug keeps
 its multiplier, skill exp restarts at each install, income and exp grow with the hacking multiplier. Income growth is

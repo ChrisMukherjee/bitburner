@@ -1,5 +1,6 @@
 // @ts-check
 import { loadConfig } from "/utils/config.js";
+import { peekJson } from "/utils/ports.js";
 import { notify } from "/utils/notify.js";
 // City factions lock you out of their rivals, so they are only joined when that costs nothing (see below).
 const CITY_FACTIONS = new Set(["Sector-12", "Aevum", "Volhaven", "Chongqing", "New Tokyo", "Ishima"]);
@@ -45,10 +46,11 @@ function cityInviteIsFree(ns, faction, groups) {
 	const joined = ns.getPlayer().factions;
 	const group = groups.find((factions) => factions.includes(faction));
 	if (group?.some((other) => joined.includes(other))) return true;
+	const plan = peekJson(ns, CITY_PLAN_PORT);
+	if (!Array.isArray(plan?.groups)) return false; // no plan posted yet: don't guess
 	try {
-		const plan = JSON.parse(ns.peek(CITY_PLAN_PORT));
 		return plan.groups.every((entry) => Object.values(entry.needs).every((augs) => augs.length === 0));
 	} catch {
-		return false; // no plan posted yet: don't guess
+		return false;
 	}
 }

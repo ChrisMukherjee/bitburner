@@ -1,5 +1,6 @@
 // @ts-check
 import { loadConfig } from "/utils/config.js";
+import { peekJson } from "/utils/ports.js";
 import { getAllServers } from "/utils/get-all-servers.js";
 import { readIncomeRate } from "/utils/income.js";
 import { routeStep } from "/utils/bitnode-route.js";
@@ -409,13 +410,3 @@ function readJson(ns, file) {
 	}
 }
 
-function peekJson(ns, port) {
-	const data = ns.peek(port);
-	if (data === "NULL PORT DATA") return null;
-	if (typeof data === "object") return data;
-	try {
-		return JSON.parse(data);
-	} catch {
-		return null;
-	}
-}

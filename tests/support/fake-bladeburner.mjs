@@ -11,6 +11,7 @@
 // Analysis narrows every estimate range, Training raises every chance a little; the Black Ops run in order, each needing its
 // rank; Recruitment adds a team member. Simplifications: no skills, no stamina penalty on the chance, no cities' effect on chances
 // (the city only changes what the population readings say), flat rates.
+import { main as catalogWorker } from "/bladeburner/workers/aug-catalog.js";
 import { fakeNs } from "./fake-ns.mjs";
 
 export const START = 1_800_000_000_000;
@@ -302,6 +303,21 @@ function routeMembers(sim, route) {
 		getServerMoneyAvailable: () => 1e9,
 		fileExists: (file) => file in sim.ns.files,
 		scp: (files, to, from) => { sim.etaFiles.push({ files, to, from }); return true; },
+		// startHelper (utils/start-helper.js) places node-eta's one-shot catalog worker: one big rooted server, the worker run in place
+		getScriptRam: () => 2,
+		scan: () => [],
+		hasRootAccess: () => true,
+		getServerMaxRam: () => (sim.noCatalogRoom ? 0 : 1e6),
+		getServerUsedRam: () => 0,
+		isRunning: () => false,
+		exec: (script, host, options, ...args) => {
+			if (script !== "bladeburner/workers/aug-catalog.js") throw new Error(`unexpected exec of ${script}`);
+			if (sim.noCatalogRoom) return 0;
+			sim.catalogRuns = (sim.catalogRuns ?? 0) + 1;
+			const worker = { ...sim.ns, args, getHostname: () => "home" };
+			catalogWorker(worker);
+			return 4242;
+		},
 		singularity: {
 			getOwnedAugmentations: (purchased) => (purchased ? [...owned, ...queued] : [...owned]),
 			getAugmentationRepReq: (name) => (all[name] ?? { rep: 1000 }).rep,

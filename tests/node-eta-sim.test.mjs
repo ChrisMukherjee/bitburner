@@ -254,7 +254,7 @@ test("off home: the history is fetched from home first and the report and histor
 	const away = world({ route: { hostname: "pserv-3" }, files: { "data/node-eta-history.json": "[]" } });
 	await away.etaRuns(eta, 1);
 	assert.deepEqual(away.etaFiles[0], { files: "data/node-eta-history.json", to: "pserv-3", from: "home" });
-	assert.deepEqual(away.etaFiles.at(-1), { files: ["data/node-eta.txt", "data/node-eta-history.json"], to: "home", from: undefined });
+	assert.deepEqual(away.etaFiles.at(-1), { files: ["data/node-eta.txt", "data/node-eta-history.json", "data/node-eta-catalog.json"], to: "home", from: undefined });
 	const home = world();
 	await home.etaRuns(eta, 1);
 	assert.deepEqual(home.etaFiles, []);
@@ -352,4 +352,41 @@ test("the committed route is saved for this BitNode run only: written once, kept
 	sim.ns.write(ROUTE, JSON.stringify({ node: sim.nodeResetAt - 1, route: committed }), "w");
 	await sim.etaRuns(eta, 1, 5 * MIN);
 	assert.deepEqual(JSON.parse(sim.ns.read(ROUTE)), { node: sim.nodeResetAt, route: committed }, "a route from another BitNode run says nothing about this one");
+});
+
+// --- the augmentation catalog: read once per run by a one-shot worker, so node-eta.js itself stays cheap at SF4.1 and SF4.2 ---
+
+test("the augmentation facts are read once per run by the catalog worker, not by every pass; an install makes it read them again", async () => {
+	const sim = world();
+	await sim.etaRuns(eta, 3);
+	assert.equal(sim.catalogRuns, 1, "three passes in one run, one catalog");
+	const catalog = JSON.parse(sim.ns.read("data/node-eta-catalog.json"));
+	assert.equal(catalog.stamp, String(sim.resetAt), "keyed by the run's last install");
+	assert.ok(catalog.pool.length > 0, "the hacking and combat augs of the factions");
+	assert.ok(catalog.redPill.rep > 0, "The Red Pill's rep requirement");
+	sim.resetAt += 4 * 3600_000;
+	await sim.etaRuns(eta, 1);
+	assert.equal(sim.catalogRuns, 2, "a new run, a new catalog");
+});
+
+test("the catalog holds prices as if nothing were queued: the worker divides out the price step of each queued augmentation", async () => {
+	const fresh = world();
+	await fresh.etaRuns(eta);
+	const one = world({ route: { queued: ["Queued One"] } });
+	await one.etaRuns(eta);
+	const priceOf = (sim) => JSON.parse(sim.ns.read("data/node-eta-catalog.json")).pool[0].price;
+	assert.ok(Math.abs(priceOf(fresh) / priceOf(one) - 1.9) < 1e-9, "the sim's price does not move with the queue, so one queued aug divides it by the 1.9 step (no Source-File 11 here)");
+	assert.match(report(fresh), /Red Pill: rep 3000000\/2500000, price \$/);
+});
+
+test("with no server big enough for the worker the pass says it is waiting and leaves the plan as it was", async () => {
+	const sim = world({ post: { plan: { route: "hacking", hold: false, time: START } } });
+	sim.noCatalogRoom = true;
+	await sim.etaRuns(eta, 1);
+	assert.match(report(sim), /waiting for the augmentation catalog/);
+	assert.deepEqual(port(sim).plan, { route: "hacking", hold: false, time: START });
+	assert.equal(sim.catalogRuns, undefined, "nothing started");
+	sim.noCatalogRoom = false;
+	await sim.etaRuns(eta, 1);
+	assert.match(report(sim), /Red Pill:/, "the next pass, with room, makes the estimate");
 });

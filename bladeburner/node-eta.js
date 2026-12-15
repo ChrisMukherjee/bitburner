@@ -10,6 +10,8 @@ import { augPriceStep } from "/utils/aug-price.js";
 import { staminaRegen, MIN_RATE_SPAN_MS } from "/bladeburner/ideal.js";
 import { loadConfig } from "/utils/config.js";
 import { daemonLevelFor } from "/utils/route-progress.js";
+import { startHelper } from "/utils/start-helper.js";
+import { CATALOG_FILE } from "/bladeburner/workers/aug-catalog.js";
 
 // Every faction that sells augmentations (names from the game), to build the pool of augs the simulation can buy
 const ALL_FACTIONS = ["CyberSec", "NiteSec", "The Black Hand", "BitRunners", "Daedalus", "The Covenant", "Illuminati", "ECorp", "MegaCorp",
@@ -27,6 +29,7 @@ const GYM_CHOICES = [1, 2, 3];   // gym hours per run the combat model tries
 const HISTORY_FILE = "data/node-eta-history.json";   // income vs multiplier across runs; survives resets, so it is a file
 const ROUTE_FILE = "data/node-eta-route.json";       // the committed route, so an install does not forget it
 const REPORT_FILE = "data/node-eta.txt";
+const CATALOG_WORKER = "bladeburner/workers/aug-catalog.js";   // reads the augmentation facts once per run (see loadCatalog)
 const YOUNG_RUN_MS = 30 * 60_000;   // within this a run's own income and exp rate are still ramping up
 const PRIOR_MARGIN = 0.75;       // a first guess commits hacking only when hacking takes under 75 % of Bladeburner's modelled time
 const HOLD_BELOW = 0.3;          // hold Bladeburner under this best chance, resume only above RESUME_ABOVE
@@ -59,10 +62,15 @@ export async function main(ns) {
 		return;
 	}
 	const home = ns.getHostname() === "home";
-	for (const file of [HISTORY_FILE, ROUTE_FILE]) if (!home && ns.fileExists(file, "home")) ns.scp(file, ns.getHostname(), "home");
+	for (const file of [HISTORY_FILE, ROUTE_FILE, CATALOG_FILE]) if (!home && ns.fileExists(file, "home")) ns.scp(file, ns.getHostname(), "home");
 	const started = Date.now();
 	try {
-		const lines = estimate(ns);
+		const catalog = await loadCatalog(ns, home);
+		if (!catalog) {
+			ns.write(REPORT_FILE, `${new Date().toLocaleTimeString()}  waiting for the augmentation catalog: no server has room yet for ${CATALOG_WORKER}; trying again next pass\n`, "w");
+			return;
+		}
+		const lines = estimate(ns, catalog);
 		postPass(ns, ns.getScriptName(), lines.filter((line) => /^(Hacking, |Bladeburner, |RECOMMENDED|Bladeburner "run"|Confidence)/.test(line)));
 		lines.push(`(computed in ${Date.now() - started} ms)`);
 		ns.write(REPORT_FILE, lines.join("\n") + "\n", "w");
@@ -70,11 +78,43 @@ export async function main(ns) {
 		ns.write(REPORT_FILE, `${new Date().toLocaleTimeString()}  route estimate failed: ${String(error && error.stack ? error.stack : error).slice(0, 600)}\n`, "w");
 		ns.tprint(`[bladeburner] route estimate failed: ${String(error).slice(0, 120)}`);
 	}
-	if (!home) ns.scp([REPORT_FILE, HISTORY_FILE, ROUTE_FILE].filter((file) => ns.fileExists(file)), "home");
+	if (!home) ns.scp([REPORT_FILE, HISTORY_FILE, ROUTE_FILE, CATALOG_FILE].filter((file) => ns.fileExists(file)), "home");
+}
+
+/** The catalog file's contents when it belongs to this run (same last install), else null. */
+export function readCatalog(ns, stamp) {
+	try {
+		const catalog = JSON.parse(ns.read(CATALOG_FILE));
+		return catalog && String(catalog.stamp) === String(stamp) && Array.isArray(catalog.pool) ? catalog : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The augmentation facts that cannot change within a run, read once per run by bladeburner/workers/aug-catalog.js (a one-shot, so
+ * the Singularity RAM multiplier outside BitNode 4 is paid for a moment instead of by every pass). Starts it when the file is
+ * missing or from an earlier run and waits for it. Null when no server has room for the worker yet.
+ */
+async function loadCatalog(ns, home) {
+	const info = ns.getResetInfo();
+	const stamp = String(info.lastAugReset);
+	const known = readCatalog(ns, stamp);
+	if (known) return known;
+	const sing = ns.singularity;
+	const installed = sing.getOwnedAugmentations(false);
+	const queued = Math.max(0, sing.getOwnedAugmentations(true).length - installed.length);
+	const player = ns.getPlayer();
+	const factions = [...new Set([...player.factions, ...ALL_FACTIONS])];
+	const pid = startHelper(ns, CATALOG_WORKER, [], JSON.stringify({ stamp, installed, queued, augStep: augPriceStep(info.ownedSF), factions }));
+	if (pid === 0) return null;
+	while (ns.isRunning(pid)) await ns.sleep(100);
+	if (!home) ns.scp(CATALOG_FILE, ns.getHostname(), "home");
+	return readCatalog(ns, stamp);
 }
 
 /** The whole estimate; returns the report lines and posts the plan. */
-function estimate(ns) {
+function estimate(ns, catalog) {
 	const sing = ns.singularity;
 	const info = ns.getResetInfo();
 	const node = info.currentNode;
@@ -109,56 +149,35 @@ function estimate(ns) {
 	// The Red Pill and Daedalus
 	const installed = sing.getOwnedAugmentations(false).includes(RED_PILL);
 	const joined = player.factions.includes(DAEDALUS);
-	const rpRep = sing.getAugmentationRepReq(RED_PILL);
-	const rpPrice = sing.getAugmentationPrice(RED_PILL);
+	const installedNow = new Set(sing.getOwnedAugmentations(false));
+	const queued = Math.max(0, sing.getOwnedAugmentations(true).length - installedNow.size);
+	const rpRep = catalog.redPill.rep;
+	const rpPrice = catalog.redPill.price * augStep ** queued;
 	const haveRep = joined ? sing.getFactionRep(DAEDALUS) : 0;
 	const bnLevel = hackMult / mult;
 	lines.push(`Hacking ${level}/${required}; multiplier ${mult.toFixed(2)}${Math.abs(bnLevel - 1) > 0.02 ? ` (x${bnLevel.toFixed(2)} BitNode level multiplier on top: ${hackMult.toFixed(2)} effective)` : ""}; exp rate ${Number.isFinite(rate) ? rate.toFixed(1) + "/s" : "still measuring"}`);
 	lines.push(`Red Pill: ${installed ? "installed" : joined ? `rep ${Math.round(haveRep)}/${Math.round(rpRep)}, price $${ns.format.number(rpPrice)}` : "Daedalus has not invited you"}`);
 
-	// The pool of augs the simulation can buy: every hacking or combat aug of every faction (prices scaled back to "none queued")
-	const installedNow = new Set(sing.getOwnedAugmentations(false));
-	const queued = Math.max(0, sing.getOwnedAugmentations(true).length - installedNow.size);
-	const pool = new Map();
+	// The pool of augs the simulation can buy: every hacking or combat aug of every faction (prices scaled back to "none queued"),
+	// read once per run by the catalog worker.
 	// Invite gates of the factions not joined yet: their augs count in a modelled run only once its levels open the faction
 	// (Illuminati's hacking 1500 and combat 1200, say). Without them the hacking route bought augs it could never reach.
 	/** @type {Record<string, any>} */
 	const gates = {};
 	// Favor and this run's rep per faction: an install restarts rep at 0 and keeps the favor it turns into (route-model.js)
 	/** @type {Record<string, number>} */
-	const favor = {};
+	const favor = { ...(catalog.favor ?? {}) };
 	/** @type {Record<string, number>} */
 	const repNow = {};
 	for (const faction of new Set([...player.factions, ...ALL_FACTIONS])) {
-		let list = [];
-		try { list = sing.getAugmentationsFromFaction(faction); } catch { continue; }
-		try { favor[faction] = sing.getFactionFavor(faction); } catch { /* unknown faction: no favor */ }
 		if (player.factions.includes(faction)) repNow[faction] = sing.getFactionRep(faction);
-		if (!player.factions.includes(faction)) {
-			try { gates[faction] = RM.inviteGate(sing.getFactionInviteRequirements(faction)); } catch { /* no gate: assumed open */ }
-		}
-		for (const name of list) {
-			if (installedNow.has(name) || name === "NeuroFlux Governor" || name === RED_PILL) continue;
-			const stats = sing.getAugmentationStats(name);
-			const hackMult = stats.hacking ?? 1;
-			const hackExp = stats.hacking_exp ?? 1;
-			const combat = COMBAT_STATS.map((key) => stats[key] ?? 1);
-			if (hackMult <= 1 && hackExp <= 1 && combat.every((value) => value <= 1)) continue;
-			const rep = sing.getAugmentationRepReq(name);
-			const seen = pool.get(name);
-			if (seen) { seen.rep = Math.min(seen.rep, rep); seen.f.push(faction); continue; }
-			pool.set(name, { name, price: sing.getAugmentationPrice(name) / augStep ** queued, rep, f: [faction], h: hackMult, e: hackExp, cs: combat });
+		else if (catalog.gateRequirements?.[faction]) {
+			try { gates[faction] = RM.inviteGate(catalog.gateRequirements[faction]); } catch { /* no gate: assumed open */ }
 		}
 	}
-	const augList = [...pool.values()];
-	let neuroFlux = null;
-	try {
-		const stats = sing.getAugmentationStats("NeuroFlux Governor");
-		neuroFlux = {
-			price: sing.getAugmentationPrice("NeuroFlux Governor") / augStep ** queued, rep: sing.getAugmentationRepReq("NeuroFlux Governor"),
-			h: stats.hacking ?? 1, e: stats.hacking_exp ?? 1, cs: COMBAT_STATS.map((key) => stats[key] ?? 1),
-		};
-	} catch { /* not offered */ }
+	// The catalog holds prices as if nothing were queued; the pool's are scaled back to the same basis
+	const augList = catalog.pool.filter((aug) => !installedNow.has(aug.name));
+	const neuroFlux = catalog.neuroFlux ?? null;
 
 	// Income growth with the multiplier: measured over earlier runs when there are enough, otherwise three scenarios
 	let history = [];
@@ -223,7 +242,7 @@ function estimate(ns) {
 	if (!installed || level < required) {
 		hackRoute = { required, daedalusAugs: 30, daedalusMoney: 1e11, daedalusHack: 2500, rpRep, rpPrice, rpHeld: haveRep >= rpRep, startStage: installed ? 2 : joined ? 1 : 0 };
 		try {
-			for (const requirement of sing.getFactionInviteRequirements(DAEDALUS)) {
+			for (const requirement of catalog.gateRequirements?.[DAEDALUS] ?? []) {
 				if (requirement.type === "numAugmentations") hackRoute.daedalusAugs = requirement.numAugmentations;
 				if (requirement.type === "money") hackRoute.daedalusMoney = requirement.money;
 			}
