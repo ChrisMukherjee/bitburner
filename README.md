@@ -6,6 +6,13 @@ The goal is a mostly hands-off run: type `startup` once per BitNode and the scri
 root servers, farm money, buy upgrades and programs, grind factions, buy augmentations and
 reset by themselves.
 
+**Start here:** [Setup](#setup) pushes the scripts into the game, [Aliases](#aliases) shortens the commands, and
+[Running it](#running-it) is the day-to-day loop (`startup`, then `status`). The reasons behind the design are in
+[`docs/`](docs/README.md), the rules for changing a script in [`AGENTS.md`](AGENTS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md),
+and what is in each folder in [Folders](#folders). Old and replaced scripts live in [`archive/`](archive/README.md): kept for
+history, never synced or run, safe to ignore. Released under the [MIT license](LICENSE) (the game's own
+`NetscriptDefinitions.d.ts` keeps its own terms).
+
 
 ## Setup
 
@@ -24,7 +31,7 @@ On every connect it pushes all files (`pushAllOnConnection`), so edits made whil
 Files the game writes (anything in `data/`) never come back to disk.
 [`NetscriptDefinitions.d.ts`](NetscriptDefinitions.d.ts) is refreshed from the game on connect, for editor autocomplete and type checking (add `// @ts-check` to a script; see [`docs/typecheck.md`](docs/typecheck.md)). The `.d.ts` and `jsconfig.json` files are never synced to the game (filesync only pushes `.js` and `.txt`).
 
-`npm test` runs the automated tests in [`tests/`](tests/README.md) with Node 22 or later: the reset rule, the batcher's
+`npm test` runs the automated tests in [`tests/`](tests/README.md) with Node 22 or later (`engines` in `package.json`, `.nvmrc`): the reset rule, the batcher's
 thread math, the gym and study choices, the config layers and repo checks (imports, README listings, aliases), outside
 the game with a fake `ns`. Run it after changing a script; it prints the name of anything that broke. The tests are
 `.mjs` files, so filesync never pushes them. GitHub runs the tests and the type check on every push
@@ -32,8 +39,8 @@ the game with a fake `ns`. Run it after changing a script; it prints the name of
 and `npm run mutate -- <script>` shows which of a script's conditions no test would notice breaking. Why and how:
 [`docs/testing.md`](docs/testing.md).
 
-To type-check the scripts that start with `// @ts-check`, run `npx -p typescript tsc -p jsconfig.json` from the
-repo root (no alias or npm script for it; it prints nothing when everything is clean). Details:
+To type-check the scripts that start with `// @ts-check`, run `npm run typecheck` from the
+repo root (TypeScript is a pinned dev dependency, so run `npm install` first; it prints nothing when everything is clean). Details:
 [`docs/typecheck.md`](docs/typecheck.md).
 
 ## Aliases

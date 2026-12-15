@@ -1,6 +1,12 @@
-# npm packages for bitburner-filesync (reinstall with npm install)
+# npm packages for bitburner-filesync and the type check (reinstall with npm install)
 node_modules/
 
+# files the game writes or the user keeps locally; never part of the scripts
+data/
+*.log
+
 # editor and OS clutter
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db

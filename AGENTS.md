@@ -51,11 +51,11 @@ Before writing or changing a script, read [`docs/NETSCRIPT.md`](docs/NETSCRIPT.m
 
 ## Type checking
 
-- New scripts start with `// @ts-check` (after the `// Design:` line) and JSDoc types, and must pass `tsc -p jsconfig.json`. Fixes must not change behaviour or RAM; see [`docs/typecheck.md`](docs/typecheck.md).
+- New scripts start with `// @ts-check` (after the `// Design:` line) and JSDoc types, and must pass `npm run typecheck` (`tsc -p jsconfig.json`). Fixes must not change behaviour or RAM; see [`docs/typecheck.md`](docs/typecheck.md).
 
 ## Tests
 
-- `npm test` (Node 22+) runs [`tests/`](tests/README.md); run it after changing a script and keep it passing. GitHub also runs it and the type check on every push ([`.github/workflows/test.yml`](.github/workflows/test.yml)); a red cross on a commit means one of them failed. See [`docs/testing.md`](docs/testing.md). `npm run coverage` shows what the suite does not run (use it to find where tests are missing, then check the new tests with `npm run mutate`).
+- `npm test` (Node 22+) runs [`tests/`](tests/README.md); run it after changing a script and keep it passing. GitHub also runs it and `npm run typecheck` on every push ([`.github/workflows/test.yml`](.github/workflows/test.yml)); a red cross on a commit means one of them failed. See [`docs/testing.md`](docs/testing.md). `npm run coverage` shows what the suite does not run (use it to find where tests are missing, then check the new tests with `npm run mutate`).
 - A bug fix comes with a test that fails without the fix, where the logic can run outside the game. New decision logic gets tests in the same change.
 - To test a function, export it from its script (adding `export` changes neither behaviour nor RAM); move logic into a pure helper only when that is low risk. Tests are `.mjs` files in `tests/`, never synced.
 - **Docs drift guards** ([`tests/docs-drift.test.mjs`](tests/docs-drift.test.mjs)) fail `npm test` when the docs fall behind the code: a test file with no row in [`tests/README.md`](tests/README.md), a port used in code but missing from the README ports table or [`docs/NETSCRIPT.md`](docs/NETSCRIPT.md) (or listed there but unused), a setting named in a doc that [`config.js`](config.js) lacks, a wrong "(default ...)", a top-level setting no doc names, a `Requires` tag missing from the root legend. Fix the doc, not the guard. README RAM figures are not testable offline: check each one you touch with the RAM calculator (`docs/testing.md`).

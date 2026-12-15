@@ -1,0 +1,23 @@
+# Runs the test suite and the type check on every push and pull request, so a change that breaks a test is seen on
+# GitHub (a red cross on the commit) even when nobody ran `npm test` locally. See docs/testing.md.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # npm ci installs the pinned TypeScript; the tests themselves need no npm packages
+      - run: npm ci
+      - name: npm test
+        run: npm test
+      - name: Type check (files with // @ts-check)
+        run: npm run typecheck

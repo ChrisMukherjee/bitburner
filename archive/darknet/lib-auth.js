@@ -26,7 +26,7 @@ const SOLVERS = {
 };
 
 // Factori-Os: the password is a product of primes. Each wrong guess replies data "true"/"false" = whether the password
-// is divisible by what we sent, so we build it one prime factor at a time. Ported from ChrisMukherjee/bitburner darknet/feedback-solvers.js.
+// is divisible by what we sent, so we build it one prime factor at a time. Ported from darknet/feedback-solvers.js.
 const SMALL_PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97];
 const LARGE_PRIMES = [
     1069, 1409, 1471, 1567, 1597, 1601, 1697, 1747, 1801, 1889, 1979, 1999, 2063, 2207, 2371, 2503, 2539, 2693, 2741,

@@ -7,9 +7,15 @@
     "test": "node --disable-warning=ExperimentalWarning --import ./tests/support/register.mjs --test \"tests/**/*.test.mjs\"",
     "coverage": "node --disable-warning=ExperimentalWarning --import ./tests/support/register.mjs --test --experimental-test-coverage \"tests/**/*.test.mjs\"",
     "test:changed": "node tests/support/changed-tests.mjs",
-    "mutate": "node tests/support/mutate.mjs"
+    "mutate": "node tests/support/mutate.mjs",
+    "typecheck": "tsc -p jsconfig.json"
   },
   "devDependencies": {
-    "bitburner-filesync": "1.2.0-beta4"
-  }
+    "bitburner-filesync": "1.2.0-beta4",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT"
 }
