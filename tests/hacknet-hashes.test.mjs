@@ -155,16 +155,25 @@ test("pickGrowth buys the shortest payback that fits the budget and the payback 
 	assert.equal(pickGrowth(options, 2, 40, 1e9).choice.label, "b", "hashes worth twice as much halve every payback");
 });
 
-test("the run's time left is the median of recent runs less this run's age, as long again as it has run without history, never under the floor", () => {
+test("the run's time left is the median of recent runs that lasted longer, less this run's age; as long again as it has run when none did; never under the floor", () => {
 	const minutes = (ms) => ms / 60_000;
 	assert.equal(runHorizonSeconds({ elapsedMs: 30 * 60_000, pastRunMinutes: [100, 120, 500], minMinutes: 10 }), 90 * 60, "median 120 less 30");
 	assert.equal(runHorizonSeconds({ elapsedMs: 40 * 60_000, pastRunMinutes: [], minMinutes: 10 }), 40 * 60, "no history: as long again");
-	assert.equal(runHorizonSeconds({ elapsedMs: 200 * 60_000, pastRunMinutes: [60, 60], minMinutes: 30 }), 30 * 60, "past the usual length: the floor");
+	assert.equal(runHorizonSeconds({ elapsedMs: 200 * 60_000, pastRunMinutes: [60, 60], minMinutes: 30 }), 200 * 60,
+		"longer than every past run: as long again, as with no history");
+	assert.equal(runHorizonSeconds({ elapsedMs: 90 * 60_000, pastRunMinutes: [60, 60, 60, 300, 500], minMinutes: 30 }), (400 - 90) * 60,
+		"only the runs that outlasted this one count (300 and 500, median 400)");
 	assert.equal(runHorizonSeconds({ elapsedMs: 0, pastRunMinutes: [10, 20, 30, 40, 50, 1000], minMinutes: 0 }), 40 * 60,
 		"only the last five runs count (20-1000, median 40)");
 	assert.equal(runHorizonSeconds({ elapsedMs: 0, pastRunMinutes: [NaN, -5, 0, 90], minMinutes: 0 }), 90 * 60,
 		"unreadable or empty rows of the reset log are skipped");
 	assert.equal(minutes(runHorizonSeconds({ elapsedMs: 0, pastRunMinutes: [Infinity, 60], minMinutes: 0 }) * 1000), 60);
+});
+
+test("regression: a run that outlasts the usual length keeps growing the hacknet (before, time left fell to the 60-minute floor and growth stopped at a 30-minute payback)", () => {
+	// seen in game: 7 hours into a run whose past runs were shorter, "payback 30 minutes 6 seconds is over 30 minutes"
+	const horizon = runHorizonSeconds({ elapsedMs: 7 * 3600_000, pastRunMinutes: [90, 120, 150], minMinutes: 60 });
+	assert.ok(horizon * 0.5 > 31 * 60, `half the time left (${horizon / 60} minutes) allows a 31-minute payback`);
 });
 
 test("game: a generated contract pays money one time in four, or always when no faction or job can take the rep, and never where contracts pay no money", () => {

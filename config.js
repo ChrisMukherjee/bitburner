@@ -291,7 +291,7 @@ export const DEFAULTS = {
 	//   enabled           - kill switch: false leaves hacknet servers and hashes alone
 	//   paybackShare      - buy growth that pays back within this share of the time left in the run (servers are lost at the
 	//                       next install): 0.5 means it at least doubles its cost before then
-	//   minHorizonMinutes - the shortest "time left in the run" it assumes (a fresh run, or one past its usual length)
+	//   minHorizonMinutes - the shortest "time left in the run" it assumes (a fresh run with little history)
 	//   lendRam           - "auto": scripts may use a hacknet server's RAM only when they earn more per GB than its hashes;
 	//                       true: always; false: never
 	//   weights           - how much each use of hashes counts against selling them (1 = at the value worked out, 0 = never):

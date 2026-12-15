@@ -52,8 +52,10 @@ Kill switch: `hacknetHashes.enabled: false`. `mechanicGates` leaves either out w
   `c / g < (R - cash) / income` (income: script income plus the hashes at the money rate), so such a buy may use any cash
   (less a Covenant sleeve saving) and never delays what the reserve is kept for. Rejected: a lower "early" reserve, which
   would also free cash for slow buys and for the node manager.
-- **Time left in the run** (`runHorizonSeconds`): the median of the last five runs' lengths in `data/reset-log.json` less this
-  run's age; with no history, as long again as the run has lasted; never under `minHorizonMinutes` (60). Rejected: the node
+- **Time left in the run** (`runHorizonSeconds`): the median length of the last five runs in `data/reset-log.json` that lasted
+  longer than this one so far, less this run's age; with none (no history, or a run longer than any before), as long again
+  as the run has lasted; never under `minHorizonMinutes` (60). Runs that ended sooner say nothing about one still going:
+  counting them pinned a long run at the floor, and growth stopped at a 30-minute payback hours into it. Rejected: the node
   manager's fixed `maxPaybackSeconds` stages, which are about scripts' income and stop buying exactly where hacknet is the
   income (BitNode 9 has no purchased servers and hacking pays 0.1%).
 - **Hacknet RAM stays free of scripts by default.** Hacknet servers show up in every scan and were filling with batcher, share

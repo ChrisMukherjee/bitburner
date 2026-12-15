@@ -172,18 +172,20 @@ export function reservePaybackLimit({ cash, reserve, incomePerSecond }) {
 }
 
 /**
- * Seconds left in this run, for the payback limit (servers and hash upgrades are lost at the next install). The median of the
- * last runs' lengths (data/reset-log.json) less the time this run has had; with no history, as long again as it has had
- * (the best guess for a run of unknown length). Never under `minMinutes`.
+ * Seconds left in this run, for the payback limit (servers and hash upgrades are lost at the next install). The median length
+ * of the last five runs (data/reset-log.json) that lasted longer than this one has so far, less this run's age: runs that
+ * ended sooner say nothing about one that is still going. With no such run (no history, or a run longer than any before),
+ * as long again as it has had (the best guess for a run of unknown length). Never under `minMinutes`.
  * @param {{ elapsedMs: number, pastRunMinutes: number[], minMinutes: number }} input
  */
 export function runHorizonSeconds({ elapsedMs, pastRunMinutes, minMinutes }) {
-	const recent = pastRunMinutes.filter((minutes) => Number.isFinite(minutes) && minutes > 0).slice(-5).sort((a, b) => a - b);
 	const elapsed = Math.max(0, elapsedMs) / 1000;
+	const longer = pastRunMinutes.filter((minutes) => Number.isFinite(minutes) && minutes > 0 && minutes * 60 > elapsed)
+		.slice(-5).sort((a, b) => a - b);
 	let remaining = elapsed;
-	if (recent.length > 0) {
-		const middle = Math.floor(recent.length / 2);
-		const median = recent.length % 2 ? recent[middle] : (recent[middle - 1] + recent[middle]) / 2;
+	if (longer.length > 0) {
+		const middle = Math.floor(longer.length / 2);
+		const median = longer.length % 2 ? longer[middle] : (longer[middle - 1] + longer[middle]) / 2;
 		remaining = median * 60 - elapsed;
 	}
 	return Math.max(remaining, minMinutes * 60);
