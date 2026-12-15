@@ -231,7 +231,7 @@ async function runCalls(ns, calls) {
 }
 
 /** The most free RAM on any one server this script can start a worker on. */
-function largestFree(ns) {
+export function largestFree(ns) {
 	let best = 0;
 	for (const host of getAllServers(ns)) {
 		if (host !== "home" && !ns.hasRootAccess(host)) continue;

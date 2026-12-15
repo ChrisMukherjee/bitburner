@@ -426,7 +426,7 @@ function estimateAtMinSecurity(ns, target, ctx) {
  * Runs hack/workers/target-stats.js (one thread, a few GB, finishes at once) on free RAM and waits for its
  * result on STATS_PORT. With no targets it only reports weaken per thread and home's cores. Returns the result, or null if it couldn't run or didn't answer in time.
  */
-async function measureTargets(ns, targets, ramPool, statsRam) {
+export async function measureTargets(ns, targets, ramPool, statsRam) {
 	const assignments = allocate(ramPool, [{ type: "stats", threads: 1 }], { stats: statsRam });
 	if (!assignments) return null;
 	const requested = Date.now();
@@ -736,7 +736,7 @@ function launchAll(ns, assignments, target, batchId, ctx) {
 }
 
 // One prep wave: weaken to min security first; then grow (plus its weaken) up to max money.
-function prepWave(ns, target, ramPool, scriptRam, minSecurity, security, maxMoney, money, ctx) {
+export function prepWave(ns, target, ramPool, scriptRam, minSecurity, security, maxMoney, money, ctx) {
 	const weakenPerThread = ctx.weakenPerThread;
 
 	if (security > minSecurity + 0.01) {
