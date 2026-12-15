@@ -624,3 +624,93 @@ test("hacknet RAM is lent to scripts when the rest of the network earns more per
 	assert.equal((await lend(0)).length, 3, "no script income: nothing to lend for");
 	assert.equal((await lend(1e9)).length, 0, "scripts earn far more per GB: all hacknet RAM goes to them");
 });
+
+// --- Mutation gaps (npm run mutate -- hacknet/hash-manager.js): the manager's exits, its status post and its guards ---
+
+test("the manager leaves hacknet purchases alone where they make money, not hashes: no hash servers in the run, or nodes that hold no hashes", async () => {
+	const noHashServers = hacknetGame({ money: 5e6, passes: 5 });
+	noHashServers.ns.getResetInfo = () => ({ currentNode: 1, ownedSF: new Map(), lastAugReset: noHashServers.game.clock - 3600_000, bitNodeOptions: {} });
+	await play(noHashServers.ns, noHashServers.game);
+	assert.equal(noHashServers.game.servers.length, 0, "no hash servers in this run and no nodes yet: nothing bought");
+	assert.match(noHashServers.ns.logs.join("\n"), /hacknet purchases make money here/);
+
+	const moneyNodes = hacknetGame({ money: 5e6, passes: 5 });
+	moneyNodes.game.servers.push({ level: 1, ram: 1, cores: 1, cache: 1 });
+	const stats = moneyNodes.ns.hacknet.getNodeStats;
+	moneyNodes.ns.hacknet.getNodeStats = (index) => ({ ...stats(index), hashCapacity: 0 });
+	await play(moneyNodes.ns, moneyNodes.game);
+	assert.equal(moneyNodes.game.servers.length, 1, "a node that holds no hashes is a money node: not grown here");
+	assert.match(moneyNodes.ns.logs.join("\n"), /hacknet purchases make money here/);
+});
+
+test("an idle growth line is printed once while it stays the same, and a pass that bought something prints no blank line", async () => {
+	const stable = hacknetGame({ money: 0, passes: 6 });
+	await play(stable.ns, stable.game);
+	assert.equal(stable.ns.logs.filter((line) => line.startsWith("[hash] growth idle")).length, 1, "the same reason on five more passes is not repeated");
+	const buying = hacknetGame({ money: 5e6, passes: 60 });
+	await play(buying.ns, buying.game);
+	assert.ok(buying.ns.logs.length > 0);
+	assert.ok(buying.ns.logs.every((line) => line.trim() !== ""), "no empty log lines");
+});
+
+test("at the server limit there is no new server to price and the manager keeps running", async () => {
+	const { ns, game } = hacknetGame({ money: 5e12, passes: 4 });
+	for (let index = 0; index < SERVER.maxServers; index++) game.servers.push({ level: 1, ram: 1, cores: 1, cache: 1 });
+	await play(ns, game);
+	assert.equal(game.servers.length, SERVER.maxServers, "no 21st server");
+});
+
+test("the status post says what was spent and which kept servers still run scripts, and says neither when it has nothing to report", async () => {
+	const post = async (ramUsed) => {
+		const { ns, game } = playWith({ scriptIncome: 0, passes: 5 });
+		const stats = ns.hacknet.getNodeStats;
+		ns.hacknet.getNodeStats = (index) => ({ ...stats(index), ramUsed: index === 0 ? ramUsed : 0 });
+		await play(ns, game);
+		return ns.portJson(HACKNET_PORT).lines;
+	};
+	const busy = await post(4);
+	assert.match(busy[1], /^hashes: .*spent on /, "the spending line reports what was spent");
+	assert.doesNotMatch(busy[1], /nothing to spend yet/);
+	assert.match(busy[3], /; 1 still run scripts \(/, "one kept server has a script on it");
+	const idle = await post(0);
+	assert.doesNotMatch(idle[3], /still run scripts/);
+});
+
+test("corporation funds need both the Corporation API and a corporation; either one missing leaves them alone", async () => {
+	const attempts = async ({ api, has }) => {
+		const { ns, game } = playWith({ scriptIncome: 0, passes: 5 });
+		const info = ns.getResetInfo();
+		ns.getResetInfo = () => ({ ...info, ownedSF: new Map(api ? [[1, 3], [3, 3]] : [[1, 3]]) });
+		ns.corporation = { hasCorporation: () => has };
+		let tries = 0;
+		const real = ns.hacknet.spendHashes;
+		ns.hacknet.spendHashes = (name, ...rest) => { if (name === UPGRADE.corpFunds) tries++; return real(name, ...rest); };
+		await play(ns, game);
+		return tries;
+	};
+	assert.ok(await attempts({ api: true, has: true }) >= 1, "both: the funds are bought");
+	assert.equal(await attempts({ api: true, has: false }), 0, "the API but no corporation");
+	assert.equal(await attempts({ api: false, has: true }), 0, "a corporation the run's API can't reach");
+});
+
+test("a Bladeburner post with no rank samples, or too few, is no rate and not a crash", async () => {
+	for (const rank of [[], undefined, [{ t: 0, rank: 0 }]]) {
+		const { ns, game } = playWith({ passes: 20, ports: { 36: (g) => ({ state: "run", stateTime: g.clock, rank }) } });
+		await play(ns, game);
+		assert.equal(bought(game, UPGRADE.bladeburnerRank), 0, `rank samples ${JSON.stringify(rank)}`);
+	}
+});
+
+test("max money needs the batcher's own posted rate: income from running scripts alone has no target to improve", async () => {
+	const { ns, game } = playWith({
+		scriptIncome: 1e6, live: { 24: () => null, 27: (g) => ({ time: g.clock, targets: { phantasy: {} } }) }, passes: 20,
+	});
+	await play(ns, game);
+	assert.equal(bought(game, UPGRADE.maxMoney), 0, "scripts earn $1m/s and the target is posted, but the batcher is not what earns it");
+});
+
+test("with no hash production multiplier there is no new server to price, even while the game would sell one", async () => {
+	const { ns, game } = hacknetGame({ money: 5e6, passes: 3, mult: 0 });
+	await play(ns, game);
+	assert.equal(game.servers.length, 0, "a server that makes no hashes is not bought, and pricing it does not crash the pass");
+});

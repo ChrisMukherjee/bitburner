@@ -41,10 +41,14 @@ const UNIVERSITY_CITY = { "Rothman University": "Sector-12" };
  * @param {(script: string) => number} [options.scriptRam] RAM per thread (2GB by default; a big number = no room for it)
  * @param {boolean} [options.focusPenalty]    what the goals helper reports (false once the Neuroreceptor implant is in)
  * @param {(player: any) => object} [options.gang] gang/workers/invite.js's answer ({ applies: false } by default)
+ * @param {Record<string, { port: number, data: object | ((arg: any) => object) }>} [options.helperReplies] answers of other helpers
+ *        (graft-scan, train-options ...): script -> the port it posts on and what it posts; the run is recorded in sim.helpers either way
+ * @param {Record<string, any>} [options.flags] script flags on top of the --once pass (e.g. { plan: true } for the city plan print)
  */
 export function playerSim({
 	hacking = 1, money = 0, income = 20_000, city = "Sector-12", factions = [], goals = {}, cityNeeds = {}, autoJoin = {},
 	config = {}, rates = {}, node = 1, scriptRam = () => 2, focusPenalty = true, gang = () => ({ applies: false }),
+	helperReplies = {}, flags = {},
 } = {}) {
 	const perMinute = { hacking: 2, rep: 2000, companyRep: 50_000, karma: 100, ...rates };
 	let now = START;
@@ -101,6 +105,9 @@ export function playerSim({
 			post(30, gang({ ...player, hacking: player.skills.hacking }));
 		} else if (script === "singularity/workers/start-crime.js") {
 			startWork({ type: "CRIME", crimeType: "Rob Store" }, "crime", "Rob Store");
+		} else if (helperReplies[script]) {
+			const { port, data } = helperReplies[script];
+			post(port, typeof data === "function" ? data(arg) : data);
 		}
 		return { exits: true };
 	};
@@ -114,7 +121,7 @@ export function playerSim({
 			getServer: () => ({ cpuCores: 1 }),
 			getPlayer: () => structuredClone(player),
 			getResetInfo: () => ({ currentNode: node, ownedSF: new Map([[4, 3]]), ownedAugs: new Map(), lastAugReset: sim.resetAt }),
-			flags: () => ({ "focus": false, "no-focus": false, "study": 0, "no-company": false, "plan": false, "once": true }),
+			flags: () => ({ "focus": false, "no-focus": false, "study": 0, "no-company": false, "plan": false, "once": true, ...flags }),
 			sleep: async (ms) => { now += ms; return true; },
 			singularity: {
 				getCurrentWork: () => (sim.work ? { ...sim.work } : null),

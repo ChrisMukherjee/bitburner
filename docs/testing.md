@@ -112,7 +112,7 @@ check that the test fails when its rule breaks, and on a script before trusting 
   and which scripts are down; when the BitNode is destroyed and when not; which resets are held; how much is donated; what the plan
   file lists). `tests/contract-solver.test.mjs` checks every coding-contract solver against a brute-force answer or a worked example,
   because a wrong answer burns one of the contract's few tries. `tests/target-helpers.test.mjs` covers the small shared helpers (target estimate, nuke-all, find-path).
-- Left untested on purpose: the darknet crawler and manager loops (their decisions are exported and tested; the rest is calls into the darknet API, so a fake would mostly restate the code), thin sleeve workers, `tools/debug-report.js` and `tools/set-config.js` output formatting, and the reset-rule display text in `buy-augs.js --dry`.
+- Left untested on purpose: the darknet crawler and manager loops (their decisions are exported and tested; the rest is calls into the darknet API, so a fake would mostly restate the code), thin sleeve workers, `tools/debug-report.js` and `tools/set-config.js` output formatting, and the wording of the reset-rule display text in `buy-augs.js --dry` (its conditions are pinned in `buy-augs-gaps.test.mjs`).
 - Not covered yet: the stock trader's `main` runs only a few ticks in a fake market; `bladeburner/bb-manage.js`'s state machine
   is tested one pass at a time, not over a run. The simulators above are the model for testing those loops.
 - Finding what is not covered: `npm run coverage` runs the suite with Node's built-in coverage report (the tests folder left out)
