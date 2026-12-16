@@ -7,7 +7,6 @@
 //   408 timed out because of darknet instability (happens even with the right password),
 //   351 the server moved and isn't our neighbour any more, 503 the server went offline,
 //   451 not enough charisma (labyrinth servers).
-export const AUTH_OK = 200;
 export const WRONG_PASSWORD = 401;
 const TIMED_OUT = 408;
 const TIMEOUT_RETRIES = 4; // even at the 50% cap, 5 timeouts in a row is ~3%

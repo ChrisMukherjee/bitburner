@@ -7,10 +7,7 @@
  * owning sleeves is fine, so the sleeve scripts read the two settings loadConfig derives, not a capability helper). The capability helpers (utils/bladeburner.js, utils/gang.js, utils/corporation.js)
  * report a forbidden mechanic as not available, so every manager, ready check and planner that asks them stands down by itself.
  * Pure, 0GB, no imports (workers copy it alone).
- */
-export const FORBIDDABLE = ["bladeburner", "gang", "corporation", "sleeves"];
-
-/**
+ *
  * True when the config forbids the mechanic. Accepts the whole config, or just a list of names.
  * @param {{ forbid?: string[] | string } | string[] | string | null | undefined} config
  * @param {string} feature

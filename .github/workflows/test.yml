@@ -13,9 +13,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      # The tests need no npm packages (bitburner-filesync is only for syncing to the game)
+          node-version-file: .nvmrc
+          cache: npm
+      # npm ci installs the pinned TypeScript; the tests themselves need no npm packages
+      - run: npm ci
       - name: npm test
         run: npm test
       - name: Type check (files with // @ts-check)
-        run: npx -y -p typescript@7.0.2 tsc -p jsconfig.json
+        run: npm run typecheck
