@@ -78,7 +78,8 @@ function world({ factions = {}, augs = {}, installed = [], owned = [], cash = 1e
 			}),
 			getServerMoneyAvailable: () => cash,
 			getTotalScriptIncome: () => [income, 0],
-			getMoneySources: () => ({ sinceInstall: { hacking: 1e9 }, sinceStart: { hacking: 1e9 } }),
+			// Money by source agrees with `income`: what it earned over the run so far (buy-augs counts every source as income).
+			getMoneySources: () => ({ sinceInstall: { hacking: income * (NOW - lastReset) / 1000 }, sinceStart: { hacking: 1e9 } }),
 			getFavorToDonate: () => 150,
 			serverExists: (name) => servers.includes(name),
 			getServerRequiredHackingLevel: () => 3000,

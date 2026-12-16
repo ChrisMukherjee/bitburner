@@ -2,12 +2,14 @@
 // @ts-check
 import { readPasses, PASS_PORT } from "/utils/pass-log.js";
 
-// Every port the scripts use (see docs/NETSCRIPT.md), by name, for the report
-const PORTS = {
+// Every port the scripts use (see docs/NETSCRIPT.md), by name, for the report; 37 has its own section above.
+export const PORTS = {
 	20: "darknet", 21: "stock influence", 22: "hacked total", 23: "faction goals", 24: "income rate", 25: "city plan",
 	26: "stock summary", 27: "target stats", 28: "gang summary", 29: "gang equipment", 30: "gang invite", 31: "batcher RAM claim",
 	32: "contract failures", 33: "one-shot gates", 34: "RAM reservations", 35: "player-work state", 36: "Bladeburner",
-	38: "income mix", 39: "crime-faction invite",
+	38: "income mix", 39: "crime-faction invite", 40: "sleeve summary", 41: "sleeve worker results", 42: "sleeve aug values",
+	43: "crime stats", 44: "route focus", 45: "sleeve hold", 46: "grafting candidates", 47: "combat training inputs",
+	48: "corporation", 49: "corporation call results", 50: "hacknet",
 };
 const FILES = ["data/startup-why.txt", "data/node-eta.txt", "data/config.json"]; // written by the scripts, read by hand otherwise
 const MAX_PORT_CHARS = 1500;
@@ -15,8 +17,9 @@ const MAX_FILE_LINES = 40;
 const REPORT_FILE = "data/debug-report.txt";
 
 /**
- * One file to paste when something looks wrong: `run /tools/debug-report.js`, then `cat data/debug-report.txt` and copy it
- * (or paste the terminal lines). It has what a running script's log and a one-shot's vanished log would have had:
+ * One report to paste when something looks wrong: `run /tools/debug-report.js` prints it to the terminal when it is done and
+ * keeps it in data/debug-report.txt (`cat` it later). An alias that ran `cat` right after `run` printed the previous report,
+ * since `run` returns before the script has written the file. It has what a running script's log and a one-shot's vanished log would have had:
  * the run (BitNode, Source-Files, home), what is running, why startup.js did not start something, the last result of every
  * one-shot pass, and the raw state on every port. Reads only; changes nothing.
  * Short-lived workers (a `/workers/` path, e.g. the batcher's hundreds of weaken/grow/hack batches) are listed one line per
@@ -67,7 +70,7 @@ export async function main(ns) {
 	}
 
 	ns.write(REPORT_FILE, lines.join("\n") + "\n", "w");
-	ns.tprint(`Debug report written: ${lines.length} lines. Read it with: cat ${REPORT_FILE}`);
+	ns.tprint(["", ...lines, "", `(${lines.length} lines, also in ${REPORT_FILE})`].join("\n"));
 }
 
 function ago(time) {

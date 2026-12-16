@@ -11,9 +11,12 @@ which could be read in game and pasted into a chat. State here lives on ports, w
 ## Decision
 
 - A one-shot keeps the lines of its last pass on **port 37** (`postPass`), a few short lines per script, timestamped.
-- `run /tools/debug-report.js` writes everything worth pasting into **one file**, `data/debug-report.txt` (`cat` it, copy it):
-  the run (BitNode, Source-Files, home, factions), what is running, the last pass of every one-shot, `data/startup-why.txt`
-  (why startup.js did not start something), `data/node-eta.txt`, `data/config.json`, and the raw content of every port.
+- `run /tools/debug-report.js` (alias `debug-report`) prints everything worth pasting to the terminal once it is done, and
+  keeps the same text in **one file**, `data/debug-report.txt`: the run (BitNode, Source-Files, home, factions), what is
+  running, the last pass of every one-shot, `data/startup-why.txt` (why startup.js did not start something),
+  `data/node-eta.txt`, `data/config.json`, and the raw content of every port the scripts use (a test checks the list against
+  the README's ports table). The alias used to `cat` the file right after `run`, which printed the previous report: `run`
+  returns before the script has written it.
 - Reads only, 5.5GB, run by hand when something looks wrong. `--full` lifts the length limits.
 - Workers (any script under a `workers/` folder) are listed one line per script: copies, threads and their first arguments
   (the targets). A busy batcher runs thousands of copies with distinct arguments, and listing each one buried the report;

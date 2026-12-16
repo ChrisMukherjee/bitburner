@@ -76,4 +76,8 @@ Kill switch: `hacknetHashes.enabled: false`. `mechanicGates` leaves either out w
 
 - Simulated in [`../tests/hacknet-hashes.test.mjs`](../tests/hacknet-hashes.test.mjs) against the game's formulas; running
   in game since 2026-12-14 (the reserve rule above came from its first fresh run).
+- Growth depends on run length: at the money rate the 8th server pays back in about 3.3 hours (without hacknet augments), so
+  it comes about 7 hours into a run. BitNode 9 runs were ending after 1 to 3 hours because the reset rule counted only hacking
+  income and read the hashes as $0/s; it now counts every money source ([`aug-reset.md`](aug-reset.md), "Income counts every
+  money source").
 - RAM: hash-manager.js 10.1GB (v3.0.0's `getHashUpgrades` costs 0.5GB, 0 from v3.0.2), cash-out.js 4.1GB for a moment.

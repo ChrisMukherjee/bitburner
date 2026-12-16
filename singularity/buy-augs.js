@@ -3,7 +3,7 @@ import { readIncomeRate } from "/utils/income.js";
 import { peekJson } from "/utils/ports.js";
 import { postedStockValue } from "/utils/stock-value.js";
 import { loadConfig } from "/utils/config.js";
-import { postIncomeMix } from "/utils/income-mix.js";
+import { postIncomeMix, earnedTotal, earnedRate } from "/utils/income-mix.js";
 import { wantedBoosts, augValue } from "/utils/aug-filter.js";
 import { readShareCash } from "/utils/corp-shares.js";
 import { recordIncomeSample, buildIncomeModel, earnedOver, timeToEarn, incomeMultAt } from "/utils/income-curve.js";
@@ -87,7 +87,7 @@ export async function main(ns) {
 	ns.disableLog("ALL");
 	const resetInfo = ns.getResetInfo();
 	if (!requireApi(ns, "singularity", singularityFromInfo(resetInfo).available, resetInfo, loadConfig(ns))) return;
-	postIncomeMix(ns); // first: loadConfig weighs the money stats by where this run's money comes from (port 38)
+	const mix = postIncomeMix(ns); // first: loadConfig weighs the money stats by where this run's money comes from (port 38)
 	setAugConfig(loadConfig(ns).augments, augPriceStep(resetInfo.ownedSF));
 	const flags = ns.flags([["dry", false], ["all", false], ["no-neuroflux", false], ["reserve", 0], ["plan", false]]);
 	const cash = () => ns.getServerMoneyAvailable("home") - flags.reserve;
@@ -151,7 +151,10 @@ export async function main(ns) {
 	const plan = byPrice();
 	const lastReset = ns.getResetInfo().lastAugReset;
 	const sameRun = previous?.checkedAt >= lastReset;
-	const income = readIncomeRate(ns).perSecond; // not getTotalScriptIncome: it misses batcher hacks
+	// Income: the batcher's measured hacking rate (getTotalScriptIncome misses batcher hacks), or every money source's when that
+	// is more (hacknet hashes, contracts, the darknet... in a BitNode where hacking pays little), measured on the game's totals.
+	const earned = earnedRate({ samples: sameRun ? previous?.earned : null, total: earnedTotal(mix.sinceInstall), now: Date.now(), lastReset });
+	const income = Math.max(readIncomeRate(ns).perSecond, earned.perSecond);
 	// Income curve: this run's income history (and the last run's), and how fast it's growing.
 	const sinceInstallMs = Date.now() - lastReset;
 	const incomeHistory = recordIncomeSample(previous?.incomeHistory, lastReset, Date.now(), income, RESET_RULE.incomeCurve);
@@ -246,7 +249,7 @@ export async function main(ns) {
 		queued, affordable: fitNow.augs, cost: fitNow.cost, stocks, shares, shareSale, decision, priceStep: PRICE_MULT,
 		// Useful augments whose faction rep is still short (for singularity/donate-rep.js, augments.donations).
 		unlockable: upcoming.map((entry) => ({ aug: entry.aug, faction: entry.faction, repNeeded: entry.repNeeded, missing: entry.missing, price: entry.price, value: entry.value })), resetSince, daedalusSeenAt, bitnode: bitnodeGoal(ns, factions),
-		incomeHistory, incomeModel, hackExp,
+		incomeHistory, incomeModel, hackExp, earned: earned.samples,
 		// Grafting (singularity/workers/graft-scan.js) spends only cash beyond this: what the batch the rule resets with, or is waiting
 		// for, still needs from today's cash. grafting: the graft in progress at this check (the next check doesn't measure rep over it).
 		graftReserve: graftReserve(decision, fitNow.cost, (seconds) => earnedOver(Math.max(0, income), incomeModel, seconds)), grafting: graft,
@@ -742,7 +745,8 @@ export function repRates(ns, previous, rep, grafting = false) {
 /** The --dry report: the augments in buy order, then the reset decision and why. */
 function showAdvice(ns, plan, cash, stocks, shares, shareSale, sellers, boosts, skipped, upcoming, queued, fit, decision, rates, income, incomeModel) {
 	const money = (amount) => "$" + ns.format.number(amount);
-	const { source } = readIncomeRate(ns);
+	const hacking = readIncomeRate(ns);
+	const source = hacking.perSecond >= income ? hacking.source : "all money sources";
 	const available = cash + stocks + shares;
 	const timeFor = (amount) => (amount <= 0 ? "now" : income > 0 ? ns.format.time(timeToEarn(income, incomeModel, amount) * 1000) : "never (no income)");
 	const sinceInstallMs = Date.now() - ns.getResetInfo().lastAugReset;

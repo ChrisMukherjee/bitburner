@@ -89,6 +89,15 @@ start of a run is inside it; `overheadMinutes` covers the fixed cost of a reset.
   factions still needed (unbought wanted augments, or Daedalus before The Red Pill), weighted
   by how much rep each still needs, times `favorWeight` (0.5, since rep only limits part of a run).
 
+**Income counts every money source.** The income the rule forecasts with is the larger of the batcher's measured hacking
+rate ([`utils/income.js`](../utils/income.js)) and the rate of every money source the game totals (hacking, hacknet node money
+and hashes sold, contracts, the darknet, Bladeburner, crime, work, a gang, dividends; not stock trading, whose positions already
+count as cash), measured over the last 30 minutes of checks, or since the install until checks are 5 minutes apart
+(`earnedRate` in [`utils/income-mix.js`](../utils/income-mix.js), samples kept as `earned` in `data/aug-plan.json`). Before,
+only hacking counted: in BitNode 9, where hashes are the income and hacking pays 0.1%, the rule read about $0/s, saw nothing
+to gain by waiting, installed as soon as a few augments were ready, and the hacknet (wiped at each install) never grew past
+its first hours. Rejected: adding the hash manager's posted rate alone, which still misses contracts, the darknet and the rest.
+
 **Cash follows an income curve.** Income keeps climbing during a run (more RAM, better targets,
 higher hack level), so a flat forecast undervalues waiting and resets early. Each check stores an
 income sample (run age, $/s, every `sampleMinutes`) in `data/aug-plan.json`, next to the last run's
