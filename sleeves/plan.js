@@ -218,7 +218,7 @@ export function trainingFor(sleeve, state, config) {
 	}
 	const hacking = hackingTarget(config);
 	if (hacking > 0 && (sleeve.skills.hacking ?? 0) < hacking) {
-		const { university, city, course } = config.studying;
+		const { university, city } = config.studying;
 		if (sleeve.city !== city && state.cash < MIN_TRAVEL_CASH) return null;
 		return { kind: "class", university, course: pickCourse(config.studying, state.cash), travel: sleeve.city === city ? null : city };
 	}

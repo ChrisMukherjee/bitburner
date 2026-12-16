@@ -35,10 +35,6 @@ const PRIOR_MARGIN = 0.75;       // a first guess commits hacking only when hack
 const HOLD_BELOW = 0.3;          // hold Bladeburner under this best chance, resume only above RESUME_ABOVE
 const RESUME_ABOVE = 0.4;
 
-/** Hacking exp needed for a level at a multiplier (inverse of the game's skill formula). */
-const expFor = (level, mult) => Math.max(0, Math.exp((level / mult + 200) / 32) - 534.5);
-const fmt = (s) => !Number.isFinite(s) ? "unknown" : s < 90 ? `${Math.ceil(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
-
 /**
  * Route estimate, ONE short pass (startup.js runs it every few minutes, on any server with room): how long would each way out of this
  * BitNode take, hacking (Daedalus, The Red Pill, then the daemon's hacking level) or Bladeburner (combat augs, gym, rank 400000 and
@@ -144,7 +140,6 @@ function estimate(ns, catalog) {
 	samples.push({ t: now, exp });
 	let rate = now - samples[0].t >= 2 * 60_000 ? (exp - samples[0].exp) / ((now - samples[0].t) / 1000) : NaN; // exp per second
 	let income = readIncomeRate(ns).perSecond;
-	const money = ns.getServerMoneyAvailable("home");
 
 	// The Red Pill and Daedalus
 	const installed = sing.getOwnedAugmentations(false).includes(RED_PILL);

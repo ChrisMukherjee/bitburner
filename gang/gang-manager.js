@@ -8,7 +8,7 @@ import { gangAccess } from "/utils/gang.js";
 import { adviseMissing } from "/utils/api-advice.js";
 import { bitnodeMults } from "/utils/bitnode-mults.js";
 import {
-	CYCLES_PER_SECOND, STAT_NAMES, taskWeight, territoryMult, territoryPenalty, wantedFactor, respectRate, moneyRate,
+	CYCLES_PER_SECOND, STAT_NAMES, territoryPenalty, wantedFactor, respectRate, moneyRate,
 	wantedRate, skillLevel, ascensionPoints, ascensionMult, expRate, memberPower, clashOutlook,
 } from "/gang/formulas.js";
 

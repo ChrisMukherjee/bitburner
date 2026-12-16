@@ -364,7 +364,7 @@ function buyPass(ns, outlooks, policy, minTrade, stats, options) {
 	const perStockCap = CONFIG.maxPerStock * (getCash(ns) + portfolioValue(ns, outlooks.map((view) => view.sym)));
 
 	for (const view of buyCandidates(outlooks)) {
-		const [longShares, , shortShares] = ns.stock.getPosition(view.sym);
+		const [, , shortShares] = ns.stock.getPosition(view.sym);
 		if (shortShares > 0) continue; // a short left from stock-trader-v3.js --short: sell it by hand or with v3
 		const price = ns.stock.getAskPrice(view.sym);
 		const shares = sharesFor(ns, view.sym, budget, perStockCap);

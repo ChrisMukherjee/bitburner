@@ -11,8 +11,10 @@ import { goOrder } from "/go/go-plan.js"
 const OPPONENTS = ["Netburners", "Slum Snakes", "The Black Hand", "Tetrads", "Daedalus", "Illuminati", "????????????"];
 
 // Who to move on to once the focus opponent levels off, most useful first for a hacking run.
-// The order the bot uses comes from `go` in config.js (go/go-plan.js); this is the fallback and what tools/status.js falls back to.
-const ROTATION = ["The Black Hand", "Daedalus", "Illuminati", "Netburners", "Tetrads", "Slum Snakes"];
+// The order the bot uses comes from `go` in config.js (go/go-plan.js). This list is not read by the bot: tools/status.js reads
+// it from this file's text as the fallback order when the plan has none, so keep it a plain array literal (exported so the
+// unused-variable check leaves it alone).
+export const ROTATION = ["The Black Hand", "Daedalus", "Illuminati", "Netburners", "Tetrads", "Slum Snakes"];
 
 // Per-opponent bonus history, kept across restarts (startup.js restarts the bot per stage); an opponent's entry starts over once
 // its bonus falls, which every aug install does (docs/install-persistence.md).
@@ -24,8 +26,8 @@ const RETRY_MS = 60 * 60_000; // an opponent skipped as "losing" gets one more g
  * Usage: run go/go-bot.js [--opponent "The Black Hand"] [--size 7] [--illuminati-size 5] [--think 400]
  *        [--games 0] [--debug] [--no-rotate] [--no-plan] [--rotation "A,B,..."] [--span 10] [--level-off 0.25] [--min-win-rate 0.2] [--status] [--reset]
  *
- * Plays the --opponent (the focus) until its bonus levels off, then the next opponent in ROTATION
- * that hasn't. "Levels off" is measured from ns.go.analysis.getStats(): after every game the bot records
+ * Plays the --opponent (the focus) until its bonus levels off, then the next opponent in the rotation
+ * (`go` in config.js, see go/go-plan.js) that hasn't. "Levels off" is measured from ns.go.analysis.getStats(): after every game the bot records
  * how much that opponent's bonusPercent went up. Once it has 2 windows of games, an opponent counts as
  * levelled off when the average gain over the last --span games is below --level-off times the best
  * window average it ever had (the bonus grows roughly like log(power) * power^0.3, so gains per game

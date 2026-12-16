@@ -3,6 +3,7 @@
     "target": "ESNext",
     "checkJs": false,
     "strict": false,
+    "noUnusedLocals": true,
     "noEmit": true,
     "skipLibCheck": true,
     "paths": {

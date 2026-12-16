@@ -195,7 +195,6 @@ export function newStartupState(sf4, restart) {
 	return {
 		sf4,
 		restart,
-		askedRestart: restart, // stays true after the first pass (restart is cleared)
 		firstPass: true,
 		stage: "",
 		daemons: new Map(),  // label -> { running, since, stoppedAt, wait }

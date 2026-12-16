@@ -91,7 +91,6 @@ export async function main(ns) {
 	setAugConfig(loadConfig(ns).augments, augPriceStep(resetInfo.ownedSF));
 	const flags = ns.flags([["dry", false], ["all", false], ["no-neuroflux", false], ["reserve", 0], ["plan", false]]);
 	const cash = () => ns.getServerMoneyAvailable("home") - flags.reserve;
-	const money = (amount) => "$" + ns.format.number(amount);
 
 	const player = ns.getPlayer();
 	const factions = player.factions;
@@ -294,7 +293,7 @@ export async function main(ns) {
  * the game keeps its price, and a graft lasts an hour or two at most.
  */
 export function decideReset(context) {
-	const { queued, plan, upcoming, income, sinceInstallMs, daedalus, push, endgame, blackOps, ratesMeasured, graft } = context;
+	const { queued, plan, upcoming, sinceInstallMs, daedalus, push, endgame, blackOps, ratesMeasured, graft } = context;
 	const minutes = (ms) => `${Math.max(1, Math.round(ms / 60_000))} min`;
 	const eta = (ms) => (ms < 3600_000 ? minutes(ms) : `${(ms / 3600_000).toFixed(1)}h`);
 	const overheadMs = RESET_RULE.overheadMinutes * 60_000;
