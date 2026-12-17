@@ -65,6 +65,15 @@
   starve every other one-shot, and a waiting script too big for any one server took the single room reservation. Now a script
   bigger than home (or any single rooted server, unless `homeOnly`) is reported as "bigger than every server" (with the
   multiplier and how Source-File 4 level 3 ends it) and skipped when picking the next one-shot and the reservation.
+- **A one-shot with no room right now waits without blocking the rest, and says so if it is the player's work.** The same
+  starvation happened for a script that fits a server but not the RAM free at the moment: at a 64GB home with a 26GB stock trader
+  waiting for the market API, `player-work.js` (32.5GB) was "waited longest" on every pass, never started, and held back every
+  other one-shot (sleeves, faction goals, Bladeburner, home upgrades) for 16 hours while the study class the start stage had begun
+  ran on. Now the next one-shot is the first due one that fits the free RAM (home, or another server inside the off-home share),
+  and only when none fits the first in line, which still asks for its room. A `first` one-shot (`player-work.js`) with no room
+  for `CONFIG.starvedMs` (5 minutes) is no longer held to the off-home share, and after `CONFIG.starvedToastMs` (15 minutes) a
+  toast says it has found no room and points at `data/startup-why.txt`. Rejected: evicting a running daemon for it (the daemon
+  would take the RAM back between the one-shot's minute passes).
 - **`restartOnNewArgs`** swaps a running copy when the args change (for example the Go bot's opponent per
   stage), so two copies never fight over the same thing.
 

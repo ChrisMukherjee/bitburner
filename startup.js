@@ -126,6 +126,8 @@ export const CONFIG = {
 	restartMaxMs: 3_600_000, // ...doubling each time it stops again soon after starting, up to this
 	longRunMs: 600_000,     // a script that ran this long before stopping gets the short wait again
 	heavyShare: 0.2,        // a script that may leave home and needs this share of home's RAM or more tries other servers first
+	starvedMs: 300_000,     // a `first` one-shot (player-work.js) that found no room this long may go past MAX_OFF_HOME_SHARE
+	starvedToastMs: 900_000, // ...and one that found none this long says so in a toast, once per episode
 };
 
 /**
@@ -200,6 +202,7 @@ export function newStartupState(sf4, restart) {
 		daemons: new Map(),  // label -> { running, since, stoppedAt, wait }
 		lastShot: new Map(), // label -> time a one-shot was last started
 		reported: new Set(), // messages already printed (no room, missing file)
+		starved: new Map(),  // label of a `first` one-shot with no room -> { since, told }
 		reservedFor: null,   // label of the script room is reserved for off home
 		whyText: null,       // last text written to WHY_FILE
 	};
@@ -281,9 +284,33 @@ export function runPass(ns, requested, state) {
 	const stuck = new Set(dueBase.filter(neverFits));
 	const dueAll = dueBase.filter((entry) => !stuck.has(entry));
 	const due = shotRunning ? [] : dueAll;
-	const nextShot = due.sort((first, second) =>
+	const dueOrder = due.sort((first, second) =>
 		(state.lastShot.get(shotLabel(first)) ?? 0) - (state.lastShot.get(shotLabel(second)) ?? 0) ||
-		Number(Boolean(second.first)) - Number(Boolean(first.first)))[0];
+		Number(Boolean(second.first)) - Number(Boolean(first.first)));
+	// A one-shot with no room right now must not hold the queue: it would be "waited longest" on every pass and, never starting,
+	// block every other one-shot for the rest of the run (a 32.5GB player-work.js on a 64GB home with 26GB of daemons: no
+	// sleeves, faction goals, home upgrades or Bladeburner for 16 hours). So the first one that fits goes; when none does, the
+	// first in line, which then asks for its room as before.
+	const starvedFor = (entry) => entry.first && entry.oneShot && state.starved ? now - (state.starved.get(shotLabel(entry))?.since ?? now) : 0;
+	const fitsNow = (entry) => {
+		const need = Math.max(ns.getScriptRam(entry.script, "home"), entry.needRam ?? 0);
+		return need <= freeRam(ns, "home") ||
+			(!entry.homeOnly && (starvedFor(entry) >= CONFIG.starvedMs || offHomeUsed + need <= offHomeTotal * MAX_OFF_HOME_SHARE) && placeHosts.some((host) => need <= freeRam(ns, host)));
+	};
+	const nextShot = dueOrder.find(fitsNow) ?? dueOrder[0];
+	// A `first` one-shot (player-work.js) with no room is timed from the first pass it found none, so it is not held to the
+	// off-home share after starvedMs and says so after starvedToastMs. It is silent otherwise: before, it could go hours unnoticed.
+	for (const entry of dueAll.filter((item) => item.first)) {
+		const label = shotLabel(entry);
+		if (fitsNow(entry)) { state.starved.delete(label); continue; }
+		const episode = state.starved.get(label) ?? { since: now, told: false };
+		state.starved.set(label, episode);
+		if (!episode.told && now - episode.since >= CONFIG.starvedToastMs) {
+			episode.told = true;
+			const need = Math.max(ns.getScriptRam(entry.script, "home"), entry.needRam ?? 0);
+			notify(ns, "[startup]", `${entry.script} (${ns.format.ram(need)}) has found no room for ${ns.format.time(now - episode.since)}, so the player's work (study, faction work, crime) is not being managed. See data/startup-why.txt for what is using the RAM.`, "warning");
+		}
+	}
 	let shotStarted = false;
 
 	const started = [], restarted = [], alreadyRunning = [], noRoom = [], missing = [];
@@ -344,7 +371,9 @@ export function runPass(ns, requested, state) {
 		const ram = Math.max(ns.getScriptRam(entry.script, "home"), entry.needRam ?? 0);
 		// A big script that may run off home goes there first (see CONFIG.heavyShare), so home keeps its room for
 		// the scripts that must stay on it and for the planner exec'd on home.
-		const mayLeave = !entry.homeOnly && offHomeUsed + ram <= offHomeTotal * MAX_OFF_HOME_SHARE;
+		// A `first` one-shot that has found no room for starvedMs (player-work.js, which moves the player) is not held to the
+		// off-home share: nothing else is worth more of the other servers than the one script that steers the run.
+		const mayLeave = !entry.homeOnly && (starvedFor(entry) >= CONFIG.starvedMs || offHomeUsed + ram <= offHomeTotal * MAX_OFF_HOME_SHARE);
 		const heavy = mayLeave && ram >= homeRam * CONFIG.heavyShare;
 		let host = null;
 		let triedOff = false;

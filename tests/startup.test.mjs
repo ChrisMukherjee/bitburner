@@ -279,3 +279,29 @@ test("regression: room is kept free for the first script a server could hold, no
 	assert.ok(held, "a reservation is posted for the script that could fit");
 	assert.equal(held.ram, 30);
 });
+
+test("regression: a first one-shot with no room right now doesn't block the other one-shots (player-work.js on a 64GB home held the queue for 16 hours)", (t) => {
+	// Home is full of daemons and every other server is too small for player-work.js, as on a 64GB BitNode 9 home with 26GB of stock trader.
+	const scriptRam = (script) => (script === "singularity/player-work.js" ? 32.5 : script === "stocks/stock-trader.js" ? 26.35 : 2);
+	const { game, pass, tick } = setup(t, { homeRam: 64, node: 4, sf4: SINGULARITY, servers: { "n00dles": { ram: 4 } }, scriptRam });
+	game.start("hack/filler-a.js", "home", [], 1); // 2GB each: fill home to leave 8GB
+	for (let index = 0; index < 27; index++) game.start(`fill-${index}.js`, "home", [], 1);
+	for (let index = 0; index < 8; index++) { pass(); const [shot] = runningOneShots(game); if (shot) game.exit(shot); tick(61_000); }
+	const ran = new Set();
+	for (let index = 0; index < 12; index++) {
+		pass();
+		for (const shot of runningOneShots(game)) { ran.add(shot); game.exit(shot); }
+		tick(61_000);
+	}
+	assert.ok(!ran.has("singularity/player-work.js"), "player-work.js really has no room in this setup");
+	assert.ok([...ran].some((script) => script !== "singularity/player-work.js"), `other one-shots still run (ran: ${[...ran].join(", ")})`);
+});
+
+test("a first one-shot with no room for a quarter hour says so in a toast, once", (t) => {
+	const scriptRam = (script) => (script === "singularity/player-work.js" ? 32.5 : 2);
+	const { game, pass, tick } = setup(t, { homeRam: 64, node: 4, sf4: SINGULARITY, servers: {}, scriptRam });
+	for (let index = 0; index < 27; index++) game.start(`fill-${index}.js`, "home", [], 1);
+	for (let minute = 0; minute < 20; minute++) { pass(); for (const shot of runningOneShots(game)) game.exit(shot); tick(60_000); }
+	const toasts = game.ns.toasts.filter((line) => /player-work\.js .*found no room/.test(line));
+	assert.equal(toasts.length, 1, "told once per episode, not every pass");
+});
